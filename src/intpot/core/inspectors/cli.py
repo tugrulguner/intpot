@@ -555,8 +555,14 @@ class CLIInspector(BaseInspector):
                 command.cls is not None and command.cls is not TyperCommand
             ):
                 return None
-            native_name = command.name or get_command_name(callback.__name__)
-            if not isinstance(native_name, str):
+            declared_name = _text_name(command.name)
+            if command.name is not None and declared_name is None:
+                return None
+            native_name = declared_name or get_command_name(callback.__name__)
+            registered_name = declared_name or callback.__name__.replace("_", "-")
+            if native_name != registered_name:
+                # Pruning may change whether native construction or registered
+                # fallback runs. Do not change which callback a name can select.
                 return None
             canonical = sanitize_identifier(native_name.replace("-", "_"))
             if canonical in names:

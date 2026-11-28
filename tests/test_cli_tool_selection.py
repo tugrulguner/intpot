@@ -65,6 +65,50 @@ def test_cli_selects_only_requested_tool(tmp_source, tmp_path, target):
     assert "blocked" not in namespace
 
 
+@pytest.mark.parametrize("case_distinct_route", [False, True])
+def test_cli_selection_matches_cached_fallback_name(
+    tmp_source, tmp_path, case_distinct_route
+):
+    second = '"MixedCase"' if case_distinct_route else '"second"'
+    source = tmp_source(f"""
+        from functools import wraps
+        import typer
+        app = typer.Typer()
+        @app.command()
+        def MixedCase(label: str = typer.Option("first")):
+            typer.echo(label)
+        @app.command({second})
+        def second(label: str = typer.Option("second")):
+            typer.echo(label)
+        def other():
+            typer.echo("sibling")
+        @app.command("sibling")
+        @wraps(other)
+        def sibling():
+            other()
+    """)
+    original = load(source)
+    native = CliRunner().invoke(original.app, ["mixedcase"])
+    assert (native.exit_code, native.stdout.strip()) == (0, "first")
+    if case_distinct_route:
+        native = CliRunner().invoke(original.app, ["MixedCase"])
+        assert (native.exit_code, native.stdout.strip()) == (0, "second")
+    assert original.schema.tools[0].name == "MixedCase"
+    cached = original.select("MixedCase").to_api()
+
+    destination = tmp_path / "selected.py"
+    result = CliRunner().invoke(
+        app, ["to", "api", str(source), "--tool", "MixedCase", "-o", str(destination)]
+    )
+    assert result.exit_code == 0, result.output
+    for code in (cached, destination.read_text()):
+        namespace = {}
+        exec(code, namespace)
+        with TestClient(namespace["app"]) as client:
+            response = client.post("/MixedCase")
+            assert (response.status_code, response.json()) == (200, {"result": "first"})
+
+
 def test_selected_mcp_tool_accepts_required_input_after_optional(tmp_source):
     from fastmcp import Client
 
