@@ -10,6 +10,41 @@ release assembles them here — run `make changelog-draft` to preview them.
 
 <!-- towncrier release notes start -->
 
+## [0.17.0] - 2026-11-28
+
+### Added
+
+- Convert ordinary bounded numeric CLI options and arguments with their types and inclusive validation preserved, backed by an executable order-quote conformance example; unsupported range semantics remain refused.
+- Convert qualified eager informational CLI callbacks to HTTP and MCP with the explicit exclusive-informational policy across Python and CLI workflows, preserving ordinary input validation and refusal of unsupported callbacks.
+- Preserve optional repeatable CLI string-enum options as typed HTTP/MCP arrays, retaining native defaults, element identity, order and duplicates while refusing unsupported collection shapes.
+- Preserve ordinary importable scalar CLI string-enum choices and defaults in generated interfaces, with native validation and a reproducible Docling baseline documenting remaining conversion barriers.
+- Preserve ordinary inclusive numeric validation when converting MCP tools to CLI and HTTP, with a runnable inventory-reservation conformance example and explicit refusal of unsupported numeric validation.
+- Preserve ordinary inclusive numeric validation when converting typed FastAPI parameters to CLI and MCP, with a runnable storage-cost conformance example and explicit refusal of unsupported numeric validation.
+- Select explicitly named tools for conversion with IntpotApp.select() or repeatable --tool flags, retaining selected-tool guards and verified conditional imports so independent commands can be converted without rewriting the source application.
+
+### Changed
+
+- Add runnable enum-export, selected-tool, informational conversion, and project-bootstrap examples, index capability coverage, and synchronize guides, release availability, and shipped skills.
+- Add six standalone CLI, HTTP and MCP application conversions, a runnable MCP stdio client, and copy-paste usage instructions; refresh the demo to regenerate and exercise the examples.
+
+### Fixed
+
+- Convert selected commands from ordinary flat Typer apps without inspecting unsupported sibling parameters, and preserve required MCP inputs declared after optional ones.
+- Load regular-package source files in their qualified package context so CLI conversions preserve relative imports without duplicate module execution.
+- Preserve ordinary CLI string-list arguments and optional repeatable options in generated interfaces, retaining native omission, order, duplicates, and required-argument cardinality with validation before command effects.
+- Preserve plain terminal CLI echo text through generated MCP tools so numeric results satisfy their declared output schema without disabling client validation.
+- Preserve successful silent CLI commands as valid empty-text MCP results without changing their file effects or disabling client validation. Retain the empty-text fallback when a suppressed context-manager exit exception interrupts a return and execution completes normally.
+- Prevent native Typer tree construction from evaluating unsupported parameter-callback annotation providers during inspection and conversion, including whole Annotated type aliases, argument callbacks and overridden command signatures.
+- Recognize framework applications constructed inside module-level conditional and try blocks, including optional-CLI applications, without treating function or class bodies as module startup.
+- Recover verified relative imports from normally imported package applications so generated modules can run outside the original package context.
+- Restore inspection and conversion of Typer 0.29 applications without dropping typed parameters or bypassing callback refusal.
+- Run website checks and deployment with version-matched preinstalled Playwright browsers instead of fetching Ubuntu system packages on every run.
+
+### Security
+
+- Update the repository lockfiles to patched versions of dnspython, joserfc, OpenTelemetry API, and Astro. Existing consumer lockfiles need their own updates; Intpot's declared Python dependency minimums are unchanged.
+
+
 ## [0.16.0] - 2026-10-29
 
 ### Added

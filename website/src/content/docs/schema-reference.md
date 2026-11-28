@@ -42,7 +42,7 @@ The frozen schema is the normalized boundary between inspection/registration and
 
 
 
-## MCP-source numeric validation (unreleased)
+## MCP-source numeric validation (v0.17.0+)
 
 `examples/inventory_reservation.py` is an MCP inventory reservation service with
 bounded quantities and packs, defaults, a helper's stock-limit error and optional
@@ -63,10 +63,9 @@ strict constraints, unsupported defaults and factories are not silently discarde
 `intpot.UnsupportedMCPNumericRangeError` refuses generation before writes, even with
 scaffold permission. This is not general Pydantic, context, dependency, structured-model
 or arbitrary MCP behavior conversion. Inputs are a documented shared numeric domain;
-coercion, responses and errors remain framework-native. This capability is unreleased
-and is not included in public v0.16.0.
+coercion, responses and errors remain framework-native.
 
-## API-source numeric validation (unreleased)
+## API-source numeric validation (v0.17.0+)
 
 The storage-cost service in `examples/storage_quote.py` is a second application-led
 conformance case, with an HTTP API as its source. Run
@@ -88,13 +87,11 @@ even with scaffold permission. Existing dependency/callback refusal precedence r
 The marker is preserved through immutable schemas, adapters, hashes and detached JSON;
 false is omitted. This is a bounded numeric contract, not general Pydantic model or
 validator conversion. String constraints and arbitrary annotation metadata are not
-certified; input coercion and error/response formats remain target-native. Public
-v0.16.0 does not include this source capability. No package release is implied.
+certified; input coercion and error/response formats remain target-native.
 
-## Bounded numeric-range conversion (unreleased)
+## Bounded numeric-range conversion (v0.17.0+)
 
-**Availability:** source checkout containing this change only; public v0.16.0 does not
-provide this numeric-validation guarantee.
+**Availability:** requires Intpot v0.17.0 or later.
 
 A Typer CLI can declare inclusive numeric bounds with `typer.Option(min=..., max=...)`
 or `typer.Argument(min=..., max=...)`. The bounded conversion slice preserves ordinary
@@ -122,14 +119,14 @@ HTTP and MCP consumers, compares business totals and omitted defaults, checks re
 inputs and business errors, and verifies receipts are written only after successful
 validation. Public same-source conversion remains refused; the generated CLI check
 uses the existing low-level schema renderer. The source now uses plain terminal numeric
-`typer.echo(total)`: the unreleased CLI-to-MCP fix evaluates that expression once and
+`typer.echo(total)`: the CLI-to-MCP conversion evaluates that expression once and
 returns text matching the MCP `str` output schema. Plain numeric/text/None terminal echoes
 are covered; API scalar result types are unchanged. This is not general terminal capture:
 output options, binary streams, arbitrary explicit returns and all echo/control-flow
 forms are not certified. The MCP client still validates results against the output schema.
 This is executable application evidence, not a generated-text snapshot.
 
-### Silent CLI commands (unreleased)
+### Silent CLI commands (v0.17.0+)
 
 CLI-to-MCP conversion also maps normal completion without a returned value, bare
 `return`, and literal `return None` to empty text, consistent with its declared
@@ -312,7 +309,7 @@ Intpot requires Python 3.11 or newer. The current declared minimums are Typer 0.
 `ToolSchema.support_definitions` is an ordered immutable tuple of statically recovered helper/constant/import source; `ToolInfo` exposes a detached list. Serialization includes `support_definitions` only when nonempty. This is separate from the tool body and filtered source imports. Generators validate shared bindings before emitting support definitions and tools. See the bounded recovery limits in the conversion-boundaries reference.
 
 
-## Informational callbacks (unreleased)
+## Informational callbacks (v0.17.0+)
 
 `ApplicationSchema.callback_policy` is `None` by default and omitted from JSON when
 absent. Explicit qualified projection can retain `"exclusive-informational"` for
@@ -348,4 +345,4 @@ For runnable workflows, see [`examples/convert_informational.py`](https://github
 [`examples/convert_enum_export.py`](https://github.com/tugrulguner/intpot/blob/main/examples/convert_enum_export.py),
 and [`examples/selected_tools.py`](https://github.com/tugrulguner/intpot/blob/main/examples/selected_tools.py) with
 [`examples/convert_selected_tools.py`](https://github.com/tugrulguner/intpot/blob/main/examples/convert_selected_tools.py).
-These newer paths remain unreleased; published v0.16.0 features above remain available.
+These examples require Intpot v0.17.0 or later.

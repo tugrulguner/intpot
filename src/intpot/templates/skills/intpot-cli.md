@@ -1,6 +1,6 @@
 # intpot CLI
 
-**Ordinary CLI string enums (unreleased):** `string_enum` is detached immutable
+**Ordinary CLI string enums (v0.17.0+):** `string_enum` is detached immutable
 `StringEnumSpec(module, name, members, nullable)` metadata. The initial subset is a
 module-level `str, Enum` or `StrEnum` exported by an already-loaded regular package.
 Defaults use immutable `StringEnumDefault(enum, member)` descriptors, not live enum
@@ -25,7 +25,7 @@ even with scaffold permission. Enum module components, type/member names and int
 callback translation. Existing live `App` callable/default behavior remains separate.
 
 
-**Regular-package file loading (unreleased):** `intpot to api|mcp path/to/pkg/cli.py`
+**Regular-package file loading (v0.17.0+):** `intpot to api|mcp path/to/pkg/cli.py`
 keeps qualified import context for regular packages with `__init__.py`. Initializers
 execute normally; matching cached modules are reused rather than re-executed. Cached
 module origins or package search paths from another source tree refuse rather than
@@ -127,8 +127,8 @@ Prefer `--json` when you need to reason about the result programmatically.
 |--------|-----------|-------------|
 | `--output`, `-o` | `to *`, `eject` | Output path (prints to stdout if omitted) |
 | `--dry-run` | `to *` | Preview generated code without writing files |
-| `--tool NAME` | `to *` | Select exact canonical tool names; repeatable. Ordinary flat Typer apps can skip inspection of unselected parameters; selected guards still apply (unreleased) |
-| `--callback-policy exclusive-informational` | `to api`, `to mcp`, `inspect` | Explicitly qualify exclusive informational CLI callbacks; ordinary calls remain typed and unqualified callbacks still refuse (unreleased) |
+| `--tool NAME` | `to *` | Select exact canonical tool names; repeatable. Ordinary flat Typer apps can skip inspection of unselected parameters; selected guards still apply (v0.17.0+) |
+| `--callback-policy exclusive-informational` | `to api`, `to mcp`, `inspect` | Explicitly qualify exclusive informational CLI callbacks; ordinary calls remain typed and unqualified callbacks still refuse (v0.17.0+) |
 | `--allow-scaffold` | `to *` | Opt in to `NotImplementedError` stubs when source recovery fails |
 | `--verbose`, `-v` | `to *`, `inspect` | Show detection details on stderr |
 | `--json` | `inspect` | Emit JSON instead of a table |
@@ -172,7 +172,7 @@ explicitly requests labeled `NotImplementedError` implementations, not working p
 `inspect --json` adds an `assessment` with per-tool body-recovery diagnostics when missing.
 This is not general fidelity assessment and never bypasses callback/dependency guards.
 
-**Plain string-list conversion (unreleased source checkout):** required variadic
+**Plain string-list conversion (v0.17.0+):** required variadic
 `list[str]` arguments need at least one value; optional repeatable `list[str]` options
 retain input order and duplicates, and normalize omission using the installed source
 Typer behavior (`None` on modern releases, `[]` on the legacy floor). `minimum_items`
@@ -183,7 +183,7 @@ Outer `Optional[list[str]]` repeatable options are supported.
 Required repeatable options, optional positional or nested collections,
 nullable elements, and context/environment/prompt/parser/factory-dependent forms refuse
 before writes; do not assert general collection support or a validation marker/error
-field. This is absent from public v0.16.0/PyPI; it is source-checkout capability only.
+field.
 
 Typer/Click parameter callbacks remain inspectable as `unsupported_callback=True` on
 parameter metadata (`to_dict()` includes the marker only when true). CLI-to-API/MCP
@@ -268,7 +268,7 @@ low-level generators are unchanged.
 
 
 
-## MCP-source numeric validation (unreleased)
+## MCP-source numeric validation (v0.17.0+)
 
 `examples/inventory_reservation.py` is an MCP inventory reservation service with
 bounded quantities and packs, defaults, a helper's stock-limit error and optional
@@ -289,10 +289,9 @@ strict constraints, unsupported defaults and factories are not silently discarde
 `intpot.UnsupportedMCPNumericRangeError` refuses generation before writes, even with
 scaffold permission. This is not general Pydantic, context, dependency, structured-model
 or arbitrary MCP behavior conversion. Inputs are a documented shared numeric domain;
-coercion, responses and errors remain framework-native. This capability is unreleased
-and is not included in public v0.16.0.
+coercion, responses and errors remain framework-native.
 
-## API-source numeric validation (unreleased)
+## API-source numeric validation (v0.17.0+)
 
 The storage-cost service in `examples/storage_quote.py` is a second application-led
 conformance case, with an HTTP API as its source. Run
@@ -314,13 +313,11 @@ even with scaffold permission. Existing dependency/callback refusal precedence r
 The marker is preserved through immutable schemas, adapters, hashes and detached JSON;
 false is omitted. This is a bounded numeric contract, not general Pydantic model or
 validator conversion. String constraints and arbitrary annotation metadata are not
-certified; input coercion and error/response formats remain target-native. Public
-v0.16.0 does not include this source capability. No package release is implied.
+certified; input coercion and error/response formats remain target-native.
 
-## Bounded numeric-range conversion (unreleased)
+## Bounded numeric-range conversion (v0.17.0+)
 
-**Availability:** source checkout containing this change only; public v0.16.0 does not
-provide this numeric-validation guarantee.
+**Availability:** requires Intpot v0.17.0 or later.
 
 A Typer CLI can declare inclusive numeric bounds with `typer.Option(min=..., max=...)`
 or `typer.Argument(min=..., max=...)`. The bounded conversion slice preserves ordinary
@@ -348,14 +345,14 @@ HTTP and MCP consumers, compares business totals and omitted defaults, checks re
 inputs and business errors, and verifies receipts are written only after successful
 validation. Public same-source conversion remains refused; the generated CLI check
 uses the existing low-level schema renderer. The source now uses plain terminal numeric
-`typer.echo(total)`: the unreleased CLI-to-MCP fix evaluates that expression once and
+`typer.echo(total)`: the CLI-to-MCP conversion evaluates that expression once and
 returns text matching the MCP `str` output schema. Plain numeric/text/None terminal echoes
 are covered; API scalar result types are unchanged. This is not general terminal capture:
 output options, binary streams, arbitrary explicit returns and all echo/control-flow
 forms are not certified. The MCP client still validates results against the output schema.
 This is executable application evidence, not a generated-text snapshot.
 
-### Silent CLI commands (unreleased)
+### Silent CLI commands (v0.17.0+)
 
 CLI-to-MCP conversion also maps normal completion without a returned value, bare
 `return`, and literal `return None` to empty text, consistent with its declared

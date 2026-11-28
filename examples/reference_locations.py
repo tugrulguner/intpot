@@ -1,7 +1,7 @@
 """Exact original identifier ranges; requires v0.16.0 or newer.
 
-This diagnostic capability is available in v0.16.0; the newer application-led
-numeric conversion examples have their own unreleased requirements.
+This diagnostic capability is available in v0.16.0; the application-led
+numeric conversion examples require v0.17.0 or later.
 
 Run: uv run --all-extras --with httpx python examples/reference_locations.py
 The source API works with dynamic state; conversion still refuses that binding.
@@ -32,7 +32,7 @@ def calc(x: int) -> int:
 
 def main() -> None:
     with TemporaryDirectory(prefix="intpot-occurrences-") as directory:
-        root = Path(directory)
+        root = Path(directory).resolve()
         source = root / "original.py"
         source.write_text(SOURCE, encoding="utf-8")
         loaded = intpot.load(source)

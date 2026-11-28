@@ -1,6 +1,17 @@
+import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_current_version_matches_lock_and_has_changelog():
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text())
+    lock = tomllib.loads((ROOT / "uv.lock").read_text())
+    version = project["project"]["version"]
+    assert (
+        next(p for p in lock["package"] if p["name"] == "intpot")["version"] == version
+    )
+    assert f"\n## [{version}] - " in (ROOT / "CHANGELOG.md").read_text()
 
 
 def text(path):
@@ -59,7 +70,7 @@ def test_shipped_skills_qualify_repeatable_enum_support():
         )
 
 
-def test_capability_and_build_guides_expose_runnable_main_only_examples():
+def test_capability_and_build_guides_expose_runnable_versioned_examples():
     for path in (
         "website/src/content/docs/capabilities/index.mdx",
         "website/src/content/docs/build-an-app.md",
@@ -69,8 +80,7 @@ def test_capability_and_build_guides_expose_runnable_main_only_examples():
             "convert_enum_export.py",
             "convert_selected_tools.py",
             "convert_informational.py",
-            "unreleased",
-            "v0.16.0",
+            "v0.17.0 or later",
         ):
             assert term in body, (path, term)
     assert "app.eject(mode=" not in text(
@@ -85,7 +95,7 @@ def test_architecture_explains_the_conditional_worker_boundary():
         "exclusive-informational",
         "__annotate__",
         "not a sandbox",
-        "unreleased",
+        "v0.17.0+",
     ):
         assert term in body
 

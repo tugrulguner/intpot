@@ -22,7 +22,7 @@ For a source file, `core/detector.py` checks syntax and looks for module-level f
 
 `converter.compile_app()` compiles inspected values into immutable `ApplicationSchema`. `project_schema()` applies validation and transformations in `core/transforms.py` and `core/projections.py`: framework-specific parameter placement, aliases, and names are projected for the selected target. The target generator in `core/generators/` renders a Jinja template under `templates/*.j2`. CLI `intpot to ...` and Python `IntpotApp.to_*()` share this broad normalization/projection/generation pipeline; `App.eject()` uses the same target generators for Intpot-authored declarations.
 
-## Conditional informational workers (unreleased)
+## Conditional informational workers (v0.17.0+)
 
 An explicit `callback_policy="exclusive-informational"` is retained on the immutable
 `ApplicationSchema`. Assessment, projection, direct API/MCP generation and writing
@@ -38,7 +38,7 @@ trusted active callbacks can perform filesystem effects. Importing the source re
 trusted Python. Registry preflight avoids evaluating parameter-callback `__annotate__`
 providers before native wrapper construction; provider-backed and opaque declarations
 retain refusal rather than being evaluated. The runnable adaptation is qualified on
-Python 3.11; public v0.16.0 does not include it. Legacy tool lists cannot carry the
+Python 3.11. Legacy tool lists cannot carry the
 application policy and restore refusal. See [the conversion contract](/conversion-boundaries/).
 
 ## Why the schema is immutable
