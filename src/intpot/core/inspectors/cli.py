@@ -8,7 +8,6 @@ import hashlib
 import inspect
 import tokenize
 import types
-from copy import copy
 from enum import Enum
 from typing import Annotated, Any, get_args, get_origin
 
@@ -536,7 +535,6 @@ class CLIInspector(BaseInspector):
         """Narrow ordinary flat Typer registries before inspecting parameters."""
         import typer
         from typer.core import TyperCommand, TyperGroup
-        from typer.main import get_command_name
 
         if (
             type(app) is not typer.Typer
@@ -547,40 +545,21 @@ class CLIInspector(BaseInspector):
         group_cls = _registered_setting(app, None, "cls")
         if group_cls is not None and group_cls is not TyperGroup:
             return None
-        commands = []
-        names: set[str] = set()
         for command in app.registered_commands:
-            callback = command.callback
-            if type(callback) is not types.FunctionType or (
+            if type(command.callback) is not types.FunctionType or (
                 command.cls is not None and command.cls is not TyperCommand
             ):
                 return None
-            declared_name = _text_name(command.name)
-            if command.name is not None and declared_name is None:
-                return None
-            native_name = declared_name or get_command_name(callback.__name__)
-            registered_name = declared_name or callback.__name__.replace("_", "-")
-            if native_name != registered_name:
-                # Pruning may change whether native construction or registered
-                # fallback runs. Do not change which callback a name can select.
-                return None
-            canonical = sanitize_identifier(native_name.replace("-", "_"))
-            if canonical in names:
-                # Native name shadowing and canonical collisions are not decided here.
-                return None
-            names.add(canonical)
-            if canonical in requested:
-                commands.append(copy(command))
-        if unknown := requested - names:
-            raise ValueError(f"Unknown tool name(s): {', '.join(sorted(unknown))}")
-        narrowed = copy(app)
-        narrowed.registered_commands = commands
-        return self._inspect(narrowed, force_group=len(app.registered_commands) > 1)
+        # Choose the inspection path on the original app. Even an unselected
+        # sibling can require registered inspection and change projected aliases.
+        return self._inspect(app, requested=requested)
 
-    def _inspect(self, app: Any, *, force_group: bool = False) -> list[ToolInfo]:
+    def _inspect(
+        self, app: Any, *, requested: set[str] | None = None
+    ) -> list[ToolInfo]:
         tools: list[ToolInfo] = []
         if _registered_callback_provider(app):
-            self._extract_registered_app(app, tools, force_group=force_group)
+            self._extract_registered_app(app, tools, requested=requested)
             return tools
 
         # Get the underlying Click group
@@ -594,15 +573,11 @@ class CLIInspector(BaseInspector):
                 # Build the click group by invoking typer internals
                 import typer.main
 
-                click_group = (
-                    typer.main.get_group(app)
-                    if force_group
-                    else typer.main.get_command(app)
-                )
+                click_group = typer.main.get_command(app)
         except Exception:
             registered = getattr(app, "registered_commands", None)
             if isinstance(registered, list):
-                self._extract_registered_app(app, tools, force_group=force_group)
+                self._extract_registered_app(app, tools, requested=requested)
                 return tools
 
         if click_group is None:
@@ -614,11 +589,13 @@ class CLIInspector(BaseInspector):
         # annotations/OptionInfo without running factories or callbacks.
         if self._uses_typer_type_descriptors(click_group):
             self._extract_registered_app(
-                self._descriptor_registration_view(click_group), tools
+                self._descriptor_registration_view(click_group),
+                tools,
+                requested=requested,
             )
             return tools
 
-        self._extract_commands(click_group, tools, prefix="")
+        self._extract_commands(click_group, tools, prefix="", requested=requested)
         return tools
 
     @staticmethod
@@ -688,7 +665,7 @@ class CLIInspector(BaseInspector):
         default_map: Any = None,
         unsupported_context: bool = False,
         *,
-        force_group: bool = False,
+        requested: set[str] | None = None,
     ) -> None:
         """Inspect Typer callbacks when its Click tree cannot be constructed."""
         if seen is None:
@@ -703,8 +680,7 @@ class CLIInspector(BaseInspector):
             return
 
         is_group = bool(
-            force_group
-            or registration is not None
+            registration is not None
             or getattr(app, "registered_callback", None)
             or getattr(getattr(app, "info", None), "callback", None)
             or getattr(app, "registered_groups", None)
@@ -731,6 +707,8 @@ class CLIInspector(BaseInspector):
             command_name = declared_name or callback.__name__.replace("_", "-")
             interface_name = f"{prefix}{command_name}"
             name = interface_name.replace("-", "_")
+            if requested is not None and sanitize_identifier(name) not in requested:
+                continue
             description = (
                 getattr(command, "help", None) or inspect.getdoc(callback) or ""
             )
@@ -853,6 +831,7 @@ class CLIInspector(BaseInspector):
                 if group_name
                 else default_map,
                 unsupported_context,
+                requested=requested,
             )
 
     def _extract_commands(
@@ -863,6 +842,8 @@ class CLIInspector(BaseInspector):
         automatic_envvar: bool = False,
         default_map: Any = None,
         unsupported_context: bool = False,
+        *,
+        requested: set[str] | None = None,
     ) -> None:
         """Recursively extract commands from Click/Typer groups."""
         unsupported_context = _unsupported_enum_context(
@@ -896,9 +877,15 @@ class CLIInspector(BaseInspector):
                     automatic_envvar=automatic_envvar,
                     default_map=_child_default_map(default_map, cmd_name),
                     unsupported_context=unsupported_context,
+                    requested=requested,
                 )
                 continue
 
+            if (
+                requested is not None
+                and sanitize_identifier(full_name) not in requested
+            ):
+                continue
             self._extract_single_command(
                 cmd,
                 full_name,

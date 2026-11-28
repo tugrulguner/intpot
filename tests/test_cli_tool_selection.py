@@ -109,6 +109,56 @@ def test_cli_selection_matches_cached_fallback_name(
             assert (response.status_code, response.json()) == (200, {"result": "first"})
 
 
+@pytest.mark.parametrize("sibling", ["wrapped", "unsupported-native-type", "plain"])
+def test_cli_selection_preserves_http_input_names(tmp_source, tmp_path, sibling):
+    signatures = {
+        "wrapped": "@wraps(other)\ndef sibling():\n    other()",
+        "unsupported-native-type": "def sibling(value: complex = 1j):\n    pass",
+        "plain": "def sibling():\n    pass",
+    }
+    source = tmp_source(
+        "from functools import wraps\n"
+        "import typer\n"
+        "app = typer.Typer()\n"
+        "@app.command()\n"
+        "def mapping(user_name: str = 'original', count: int = 1):\n"
+        "    typer.echo(user_name + ':' + str(count))\n"
+        "def other():\n"
+        "    pass\n"
+        "@app.command('sibling')\n" + signatures[sibling] + "\n"
+    )
+    original = load(source)
+    assert original.schema.tools[0].name == "mapping"
+    cached = original.select("mapping").to_api()
+    destination = tmp_path / "selected.py"
+    result = CliRunner().invoke(
+        app, ["to", "api", str(source), "--tool", "mapping", "-o", str(destination)]
+    )
+    assert result.exit_code == 0, result.output
+    accepted_keys = []
+    for code in (cached, destination.read_text()):
+        namespace = {}
+        exec(code, namespace)
+        with TestClient(namespace["app"]) as client:
+            accepted = []
+            for key in ("user_name", "user-name"):
+                response = client.post("/mapping", json={key: "sent", "count": 2})
+                assert response.status_code == 200
+                if response.json() == {"result": "sent:2"}:
+                    accepted.append(key)
+                else:
+                    assert response.json() == {"result": "original:2"}
+            assert len(accepted) == 1
+            accepted_keys.append(accepted[0])
+            response = client.post("/mapping", json={"count": 2})
+            assert response.json() == {"result": "original:2"}
+    assert accepted_keys[0] == accepted_keys[1]
+    if sibling != "unsupported-native-type":
+        assert accepted_keys[0] == (
+            "user_name" if sibling == "wrapped" else "user-name"
+        )
+
+
 def test_selected_mcp_tool_accepts_required_input_after_optional(tmp_source):
     from fastmcp import Client
 

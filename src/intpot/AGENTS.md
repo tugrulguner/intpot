@@ -150,8 +150,9 @@ independent immutable-schema wrapper, preserving source order,
 source metadata and all selected-tool guards. Use exact canonical names; reject empty,
 duplicate and unknown selections. CLI repeatable `--tool` uses the same selection path;
 directory batches validate every source before writes. Before a full snapshot exists,
-ordinary flat Typer apps can narrow a copied registration list before parameter
-inspection; preserve the original group shape and context. Never mutate the source framework
+ordinary flat Typer apps can skip detailed extraction for unselected commands after
+choosing the inspection path on the original app. Preserve group shape and context.
+Never mutate the source framework
 app, remove a selected tool's callback parameter, or interpret selection as permission
 to bypass callback/dependency/body/binding refusal. Conditional absolute source imports
 under module-level if/try require live binding identity against already-loaded module
