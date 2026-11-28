@@ -694,13 +694,29 @@ class IntpotApp:
         if len(set(tool_names)) != len(tool_names):
             raise ValueError("Tool names must not contain duplicates")
         requested = set(tool_names)
-        available = {tool.name for tool in self.schema.tools}
+        snapshot = self.__dict__.get("schema")
+        if snapshot is None and self.source_type == SourceType.CLI:
+            from intpot.core.inspectors.cli import CLIInspector
+
+            tools = CLIInspector().inspect_selection(self.app, requested)
+            if tools is not None:
+                snapshot = ApplicationSchema.from_tools(
+                    name=_application_name(
+                        self.source_type, self.app, self.source_path
+                    ),
+                    source_type=self.source_type,
+                    tools=tools,
+                    source_path=self.source_path,
+                )
+        if snapshot is None:
+            snapshot = self.schema
+        available = {tool.name for tool in snapshot.tools}
         unknown = requested - available
         if unknown:
             raise ValueError(f"Unknown tool name(s): {', '.join(sorted(unknown))}")
         schema = replace(
-            self.schema,
-            tools=tuple(tool for tool in self.schema.tools if tool.name in requested),
+            snapshot,
+            tools=tuple(tool for tool in snapshot.tools if tool.name in requested),
         )
         selected = IntpotApp(self.source_type, self.app, self.source_path)
         selected.__dict__["schema"] = schema

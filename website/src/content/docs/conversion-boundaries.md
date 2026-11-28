@@ -100,11 +100,13 @@ callbacks. Callback/lifecycle semantics remain unresolved. Native Docling succes
 
 ## Explicit tool selection (unreleased)
 
-`selected = app.select("mapping")` creates an independent conversion view after
-inspection. Names are exact canonical `ToolSchema.name` values shown by schema/JSON
+`selected = app.select("mapping")` creates an independent conversion view.
+Names are exact canonical `ToolSchema.name` values shown by schema/JSON
 inspection, not interface aliases or patterns. Empty, duplicate and unknown names fail.
 Selected tools retain source order and all normal guards; the original wrapper and
-framework application are unchanged. Selection cannot fix an uninspectable source.
+framework application are unchanged. For ordinary flat Typer apps, selection can skip
+parameter inspection of unselected commands. Nested or custom command trees and other
+source frameworks still require full inspection. The source is still imported normally.
 
 ```python
 import intpot

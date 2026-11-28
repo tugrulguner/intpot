@@ -1,8 +1,12 @@
 from __future__ import annotations
 
+import asyncio
+
 import pytest
+from fastapi.testclient import TestClient
 from typer.testing import CliRunner
 
+from intpot import load
 from intpot.cli import app
 
 SOURCE = """import typer
@@ -18,6 +22,35 @@ def blocked(value: str = typer.Option("", callback=validate)) -> None:
 """
 
 
+def test_cli_selection_inspects_only_requested_parameters(tmp_source, tmp_path):
+    source = tmp_source("""
+        import typer
+        app = typer.Typer()
+        @app.command()
+        def mapping(label: str = typer.Option("original", "-l", "--label")):
+            typer.echo(label)
+        @app.command()
+        def blocked(values: list[int] = typer.Argument(...)):
+            typer.echo(values)
+    """)
+    original = load(source)
+    with pytest.raises(TypeError, match="plain string-list"):
+        _ = original.schema
+    destination = tmp_path / "selected.py"
+    result = CliRunner().invoke(
+        app, ["to", "api", str(source), "--tool", "mapping", "-o", str(destination)]
+    )
+    assert result.exit_code == 0, result.output
+    namespace = {}
+    exec(destination.read_text(), namespace)
+    with TestClient(namespace["app"]) as client:
+        response = client.post("/mapping")
+        assert response.json() == {"result": "original"}
+        assert client.post("/blocked").status_code == 404
+    with pytest.raises(TypeError, match="plain string-list"):
+        _ = original.select("blocked")
+
+
 @pytest.mark.parametrize("target", ["api", "mcp"])
 def test_cli_selects_only_requested_tool(tmp_source, tmp_path, target):
     source = tmp_source(SOURCE)
@@ -30,6 +63,30 @@ def test_cli_selects_only_requested_tool(tmp_source, tmp_path, target):
     exec(destination.read_text(), namespace)
     assert "mapping" in namespace
     assert "blocked" not in namespace
+
+
+def test_selected_mcp_tool_accepts_required_input_after_optional(tmp_source):
+    from fastmcp import Client
+
+    source = tmp_source("""
+        import typer
+        app = typer.Typer()
+        @app.command()
+        def mapping(label: str = typer.Argument("original"), value: str = typer.Option(...)):
+            typer.echo(label + ":" + value)
+    """)
+    namespace = {}
+    exec(load(source).select("mapping").to_mcp(), namespace)
+
+    async def check():
+        async with Client(namespace["mcp"]) as client:
+            tools = await client.list_tools()
+            tools = getattr(tools, "tools", tools)
+            assert tools[0].inputSchema["required"] == ["value"]
+            result = await client.call_tool("mapping", {"value": "checked"})
+            assert result.content[0].text == "original:checked"
+
+    asyncio.run(check())
 
 
 @pytest.mark.parametrize("target", ["api", "mcp"])

@@ -8,6 +8,7 @@ import hashlib
 import inspect
 import tokenize
 import types
+from copy import copy
 from enum import Enum
 from typing import Annotated, Any, get_args, get_origin
 
@@ -18,7 +19,7 @@ from intpot.core.inspectors._utils import (
     python_type_name,
 )
 from intpot.core.inspectors.base import BaseInspector
-from intpot.core.models import _SENTINEL, ParameterInfo, ToolInfo
+from intpot.core.models import _SENTINEL, ParameterInfo, ToolInfo, sanitize_identifier
 from intpot.core.numeric_ranges import cli_numeric_range, cli_range_default
 from intpot.core.provenance import callable_source_metadata, inspected_callable_metadata
 from intpot.core.string_collections import cli_string_list
@@ -529,9 +530,51 @@ def _registered_callback_provider(app: Any, seen: set[int] | None = None) -> boo
 
 class CLIInspector(BaseInspector):
     def inspect(self, app: Any) -> list[ToolInfo]:
+        return self._inspect(app)
+
+    def inspect_selection(self, app: Any, requested: set[str]) -> list[ToolInfo] | None:
+        """Narrow ordinary flat Typer registries before inspecting parameters."""
+        import typer
+        from typer.core import TyperCommand, TyperGroup
+        from typer.main import get_command_name
+
+        if (
+            type(app) is not typer.Typer
+            or app.registered_groups
+            or "_get_command" in vars(app)
+        ):
+            return None
+        group_cls = _registered_setting(app, None, "cls")
+        if group_cls is not None and group_cls is not TyperGroup:
+            return None
+        commands = []
+        names: set[str] = set()
+        for command in app.registered_commands:
+            callback = command.callback
+            if type(callback) is not types.FunctionType or (
+                command.cls is not None and command.cls is not TyperCommand
+            ):
+                return None
+            native_name = command.name or get_command_name(callback.__name__)
+            if not isinstance(native_name, str):
+                return None
+            canonical = sanitize_identifier(native_name.replace("-", "_"))
+            if canonical in names:
+                # Native name shadowing and canonical collisions are not decided here.
+                return None
+            names.add(canonical)
+            if canonical in requested:
+                commands.append(copy(command))
+        if unknown := requested - names:
+            raise ValueError(f"Unknown tool name(s): {', '.join(sorted(unknown))}")
+        narrowed = copy(app)
+        narrowed.registered_commands = commands
+        return self._inspect(narrowed, force_group=len(app.registered_commands) > 1)
+
+    def _inspect(self, app: Any, *, force_group: bool = False) -> list[ToolInfo]:
         tools: list[ToolInfo] = []
         if _registered_callback_provider(app):
-            self._extract_registered_app(app, tools)
+            self._extract_registered_app(app, tools, force_group=force_group)
             return tools
 
         # Get the underlying Click group
@@ -545,11 +588,15 @@ class CLIInspector(BaseInspector):
                 # Build the click group by invoking typer internals
                 import typer.main
 
-                click_group = typer.main.get_command(app)
+                click_group = (
+                    typer.main.get_group(app)
+                    if force_group
+                    else typer.main.get_command(app)
+                )
         except Exception:
             registered = getattr(app, "registered_commands", None)
             if isinstance(registered, list):
-                self._extract_registered_app(app, tools)
+                self._extract_registered_app(app, tools, force_group=force_group)
                 return tools
 
         if click_group is None:
@@ -634,6 +681,8 @@ class CLIInspector(BaseInspector):
         registration: Any = None,
         default_map: Any = None,
         unsupported_context: bool = False,
+        *,
+        force_group: bool = False,
     ) -> None:
         """Inspect Typer callbacks when its Click tree cannot be constructed."""
         if seen is None:
@@ -648,7 +697,8 @@ class CLIInspector(BaseInspector):
             return
 
         is_group = bool(
-            registration is not None
+            force_group
+            or registration is not None
             or getattr(app, "registered_callback", None)
             or getattr(getattr(app, "info", None), "callback", None)
             or getattr(app, "registered_groups", None)
