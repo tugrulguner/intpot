@@ -38,7 +38,15 @@ from typing import {{ typing_imports | join(", ") }}
 {% endif -%}
 @mcp.tool(name={{ tool.interface_name | repr }})
 {% if tool.is_async %}async {% endif %}def {{ tool.name }}(
+{%- set signature = namespace(seen_default=false, keyword_only=false) %}
 {%- for param in tool.parameters %}
+{%- if not has_numeric_ranges and param.required and signature.seen_default and not signature.keyword_only %}
+    *,
+{%- set signature.keyword_only = true %}
+{%- endif %}
+{%- if not param.required %}
+{%- set signature.seen_default = true %}
+{%- endif %}
     {{ param.name }}: {{ param | parameter_type }}
 {%- if param.minimum_items is not none or param.minimum is not none or param.maximum is not none %} = {{ generated_aliases["mcp:Field"] }}({% if param.required %}...{% else %}{{ param.default | source_default }}{% endif %}{% if param.minimum_items is not none %}, min_length={{ param.minimum_items }}{% endif %}{% if param.minimum is not none %}, ge={{ param.minimum | repr }}{% endif %}{% if param.maximum is not none %}, le={{ param.maximum | repr }}{% endif %})
 {%- elif param.required and has_numeric_ranges %} = {{ generated_aliases["mcp:Field"] }}(...)

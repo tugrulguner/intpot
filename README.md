@@ -310,8 +310,9 @@ selected.write("mapping_mcp.py", "mcp")
 Selection returns an independent immutable-schema view in original source order.
 It does not modify the original framework app or drop parameters from selected tools.
 Empty selections, duplicate names and unknown names fail rather than silently producing
-partial output. Selection happens after source inspection; it cannot rescue an app
-whose source cannot be inspected. Every selected tool retains normal refusal guards.
+partial output. For ordinary flat Typer apps, selection can skip parameter inspection
+of unselected commands. Other sources still require full inspection. Selection does
+not skip importing the source or bypass any selected tool's refusal guards.
 The original wrapper still exposes and assesses the whole application.
 
 Ordinary scalar and optional repeatable string-enum CLI choices/defaults are supported in unreleased
