@@ -1,6 +1,5 @@
 """Release boundaries for verified original body-reference ranges."""
 
-import tomllib
 from pathlib import Path
 
 import pytest
@@ -35,15 +34,6 @@ def test_roadmap_keeps_occurrences_separate_from_richer_dependencies():
     assert "(unreleased)" not in text
     assert "richer evaluation-order dependency edges remain separate" in text
     assert "The v0.15.0 release adds bounded static binding paths" in text
-
-
-def test_release_version_matches_lock_root():
-    project = tomllib.loads((ROOT / "pyproject.toml").read_text())
-    lock = tomllib.loads((ROOT / "uv.lock").read_text())
-    assert project["project"]["version"] == "0.16.0"
-    assert (
-        next(p for p in lock["package"] if p["name"] == "intpot")["version"] == "0.16.0"
-    )
 
 
 def test_changelog_includes_bounded_occurrence_feature():

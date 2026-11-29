@@ -59,7 +59,7 @@ module import and framework-instance inspection still determine whether an app e
 finding a constructor in an inactive branch is not enough. This is not an app-factory
 or general dynamic-startup support claim.
 
-## One converted workflow: the mapping command (unreleased)
+## One converted workflow: the mapping command (v0.17.0+)
 
 The original `convert --version` callback prints the package version and exits before
 required source-path validation. Omitting it does nothing; calling the callback with
@@ -70,9 +70,10 @@ to refuse it rather than stripping it.
 The independent `mapping` command has no such parameter callback. Select it explicitly:
 
 ```python
+import csv2vcard.cli
 import intpot
 
-app = intpot.load("/path/to/csv2vcard/csv2vcard/cli.py")
+app = intpot.load(csv2vcard.cli.__file__)
 selected = app.select("mapping")
 selected.write("mapping_api.py", "api")
 selected.write("mapping_mcp.py", "mcp")
@@ -81,8 +82,9 @@ selected.write("mapping_mcp.py", "mcp")
 Or use the CLI from the same prepared source environment:
 
 ```bash
-uv run --no-sync intpot to api "$HOME/csv2vcard-case/csv2vcard/cli.py" --tool mapping -o mapping_api.py
-uv run --no-sync intpot to mcp "$HOME/csv2vcard-case/csv2vcard/cli.py" --tool mapping -o mapping_mcp.py
+SRC=$(uv run --no-sync python -c 'import csv2vcard.cli; print(csv2vcard.cli.__file__)')
+uv run --no-sync intpot to api "$SRC" --tool mapping -o mapping_api.py
+uv run --no-sync intpot to mcp "$SRC" --tool mapping -o mapping_mcp.py
 ```
 
 The generated HTTP app exposes only POST `/mapping`; the generated MCP server exposes

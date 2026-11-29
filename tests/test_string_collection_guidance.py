@@ -26,7 +26,8 @@ def assert_outer_optional_guidance(text: str) -> None:
         "factory",
     ):
         assert boundary in text
-    assert "not in public v0.16.0" in text or "absent from public v0.16.0" in text
+    assert "v0.17.0+" in text
+    assert "source-checkout capability only" not in text
 
 
 @pytest.mark.parametrize("body", [cli_skill_body, python_skill_body])
