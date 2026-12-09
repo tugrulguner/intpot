@@ -6,9 +6,9 @@ import ast
 import inspect
 import sys
 import textwrap
-import tokenize
 import types
 from importlib.util import resolve_name
+from pathlib import Path
 from typing import Any, Union, get_args, get_origin
 
 
@@ -160,10 +160,8 @@ def extract_source_imports(fn: Any) -> list[str]:
         return []
 
     try:
-        with tokenize.open(source_file) as f:
-            module_source = f.read()
-        module_tree = ast.parse(module_source)
-    except (OSError, SyntaxError, UnicodeDecodeError):
+        module_tree = ast.parse(Path(source_file).read_bytes(), filename=source_file)
+    except (OSError, SyntaxError):
         return []
 
     # One entry per bound name, so a statement importing several names can be

@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import ast
 import inspect
-import tokenize
 import types
+from pathlib import Path
 from typing import Any
 
 from intpot.core.inspectors._utils import _annotation_names
@@ -28,8 +28,7 @@ def extract_support_definitions(fn: Any) -> list[str]:
         origin = inspect.getsourcefile(fn)
         if not origin:
             return []
-        with tokenize.open(origin) as source_file:
-            tree = ast.parse(source_file.read())
+        tree = ast.parse(Path(origin).read_bytes(), filename=origin)
         source_node = next(
             node
             for node in ast.walk(tree)
@@ -38,7 +37,7 @@ def extract_support_definitions(fn: Any) -> list[str]:
             and min([node.lineno, *(item.lineno for item in node.decorator_list)])
             == fn.__code__.co_firstlineno
         )
-    except (OSError, TypeError, SyntaxError, StopIteration, UnicodeDecodeError):
+    except (OSError, TypeError, SyntaxError, StopIteration):
         return []
 
     definitions: dict[str, ast.AST] = {}

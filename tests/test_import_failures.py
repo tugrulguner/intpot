@@ -368,10 +368,16 @@ def test_a_malformed_source_reports_the_parse_error(tmp_source):
 
 @pytest.mark.parametrize(
     ("encoding", "header"),
-    [("utf-8-sig", ""), ("cp1252", "# coding: cp1252\n")],
+    [
+        ("utf-8-sig", ""),
+        ("cp1252", "# coding: cp1252\n"),
+        ("cp1252", "# coding: cp1252  # Café\n"),
+        ("cp1252", "# Café\n# coding: cp1252\n"),
+    ],
 )
+@pytest.mark.parametrize("directory", [False, True])
 def test_inspect_accepts_python_source_encodings(
-    tmp_path: Path, encoding: str, header: str
+    tmp_path: Path, encoding: str, header: str, directory: bool
 ) -> None:
     source = tmp_path / "greeting.py"
     source.write_text(
@@ -389,10 +395,22 @@ def test_inspect_accepts_python_source_encodings(
         encoding=encoding,
     )
 
-    result = runner.invoke(app, ["inspect", str(source), "--json"])
+    target = tmp_path if directory else source
+    result = runner.invoke(app, ["inspect", str(target), "--json"])
 
     assert result.exit_code == 0, result.output
     assert '"name": "greet"' in result.output
+
+
+@pytest.mark.parametrize("codec", ["base64_codec", "hex_codec"])
+def test_inspect_reports_non_text_encoding_as_syntax_error(tmp_source, codec):
+    source = tmp_source(f"# coding: {codec}\nimport typer\napp = typer.Typer()\n")
+    result = runner.invoke(app, ["inspect", str(source)])
+
+    assert result.exit_code == 1
+    assert "Cannot parse" in result.output
+    assert "SyntaxError" in result.output
+    assert "Traceback" not in result.output
 
 
 def test_a_valid_file_with_no_app_is_still_reported_as_having_no_app(tmp_source):
