@@ -9,10 +9,12 @@ which is what most people run, did not.
 
 from __future__ import annotations
 
+import runpy
 import textwrap
 from pathlib import Path
 
 import pytest
+from fastapi.testclient import TestClient
 from typer.testing import CliRunner
 
 from intpot.cli import app
@@ -411,6 +413,38 @@ def test_inspect_reports_non_text_encoding_as_syntax_error(tmp_source, codec):
     assert "Cannot parse" in result.output
     assert "SyntaxError" in result.output
     assert "Traceback" not in result.output
+
+
+@pytest.mark.parametrize(
+    "header", ["# coding: cp1252  # Café\n", "# Café\n# coding: cp1252\n"]
+)
+@pytest.mark.parametrize("target", ["api", "cli"])
+def test_convert_and_call_source_with_non_ascii_header(tmp_path, header, target):
+    source = tmp_path / "original.py"
+    generated = tmp_path / "generated.py"
+    setup, decorator = (
+        ("import typer\napp = typer.Typer()\n", "@app.command()")
+        if target == "api"
+        else ("from fastapi import FastAPI\napp = FastAPI()\n", '@app.get("/greet")')
+    )
+    source.write_text(
+        header
+        + setup
+        + 'from math import floor\n\ndef label():\n    return "été"\n\n'
+        + f'{decorator}\ndef greet() -> str:\n    return f"{{label()}}:{{floor(3.9)}}"\n',
+        encoding="cp1252",
+    )
+    result = runner.invoke(app, ["to", target, str(source), "-o", str(generated)])
+    assert result.exit_code == 0, result.output
+    output_app = runpy.run_path(str(generated))["app"]
+    if target == "api":
+        response = TestClient(output_app).post("/greet")
+        assert response.status_code == 200
+        assert response.json() == {"result": "été:3"}
+    else:
+        called = runner.invoke(output_app, [])
+        assert called.exit_code == 0, called.output
+        assert called.stdout.strip() == "été:3"
 
 
 def test_a_valid_file_with_no_app_is_still_reported_as_having_no_app(tmp_source):
