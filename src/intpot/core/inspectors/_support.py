@@ -5,6 +5,7 @@ from __future__ import annotations
 import ast
 import inspect
 import types
+from pathlib import Path
 from typing import Any
 
 from intpot.core.inspectors._utils import _annotation_names
@@ -27,8 +28,7 @@ def extract_support_definitions(fn: Any) -> list[str]:
         origin = inspect.getsourcefile(fn)
         if not origin:
             return []
-        with open(origin, encoding="utf-8") as source_file:
-            tree = ast.parse(source_file.read())
+        tree = ast.parse(Path(origin).read_bytes(), filename=origin)
         source_node = next(
             node
             for node in ast.walk(tree)

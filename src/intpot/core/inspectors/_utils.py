@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import ast
 import inspect
+import io
 import sys
 import textwrap
+import tokenize
 import types
 from importlib.util import resolve_name
+from pathlib import Path
 from typing import Any, Union, get_args, get_origin
 
 
@@ -145,6 +148,34 @@ def _conditional_import_matches(
     return False
 
 
+def _callable_source(fn: Any) -> str:
+    try:
+        return inspect.getsource(fn)
+    except OSError:
+        fn = inspect.unwrap(fn)
+        if not isinstance(fn, types.FunctionType):
+            raise
+        code = fn.__code__
+        data = Path(code.co_filename).read_bytes()
+        try:
+            tokenize.detect_encoding(io.BytesIO(data).readline)
+        except SyntaxError:
+            # CPython may accept a coding cookie with non-UTF-8 comments that
+            # linecache (and thus inspect) cannot decode. Parse the bytes instead.
+            tree = ast.parse(data, filename=code.co_filename)
+            matches = [
+                node
+                for node in ast.walk(tree)
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+                and node.name == code.co_name
+                and min([node.lineno, *(item.lineno for item in node.decorator_list)])
+                == code.co_firstlineno
+            ]
+            if len(matches) == 1:
+                return ast.unparse(matches[0])
+        raise
+
+
 def extract_source_imports(fn: Any) -> list[str]:
     """Extract imports from the source file that are referenced in the function body.
 
@@ -159,9 +190,7 @@ def extract_source_imports(fn: Any) -> list[str]:
         return []
 
     try:
-        with open(source_file) as f:
-            module_source = f.read()
-        module_tree = ast.parse(module_source)
+        module_tree = ast.parse(Path(source_file).read_bytes(), filename=source_file)
     except (OSError, SyntaxError):
         return []
 
@@ -210,7 +239,7 @@ def extract_source_imports(fn: Any) -> list[str]:
 
     # Parse the function body to collect all Name references
     try:
-        fn_source = textwrap.dedent(inspect.getsource(fn))
+        fn_source = textwrap.dedent(_callable_source(fn))
         fn_tree = ast.parse(fn_source)
     except (OSError, TypeError, SyntaxError):
         return []
@@ -310,8 +339,8 @@ def extract_function_body(fn: Any) -> str | None:
     the source cannot be retrieved (e.g. dynamically generated functions).
     """
     try:
-        source = inspect.getsource(fn)
-    except (OSError, TypeError):
+        source = _callable_source(fn)
+    except (OSError, TypeError, SyntaxError):
         return None
 
     try:

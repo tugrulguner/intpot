@@ -71,8 +71,8 @@ def _has_framework_app_ast(source_path: Path) -> bool:
     Returns False for files without candidate assignments.
     """
     try:
-        source = source_path.read_text(encoding="utf-8")
-        tree = ast.parse(source, filename=str(source_path))
+        # Let Python's parser handle the BOM and encoding cookie itself.
+        tree = ast.parse(source_path.read_bytes(), filename=str(source_path))
     except (SyntaxError, UnicodeDecodeError, ValueError) as exc:
         # Returning False here reported malformed Python as "no app instance
         # found" — the same message a perfectly valid non-app file gets — and a
