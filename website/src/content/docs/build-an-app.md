@@ -94,11 +94,10 @@ A successful conversion only establishes that Intpot generated source. For each 
 - **Port unavailable:** choose an unused local port and pass `--port`.
 - **Conversion rejects FastAPI dependencies:** see [conversion boundaries](/conversion-boundaries/); dependencies cannot be safely mapped to CLI/MCP.
 
-## Try the newer conversion examples (unreleased)
+## Try the conversion examples
 
-The runtime workflow above is available in the published package. The following
-conversion teaching scripts instead require a current source checkout, Python 3.11,
-and all extras; public v0.16.0 does not include their newer guarantees:
+These teaching scripts use conversion features that require Intpot v0.17.0 or later.
+Run them from a source checkout with Python 3.11 and all extras:
 
 ```sh
 uv sync --all-extras --locked --python 3.11

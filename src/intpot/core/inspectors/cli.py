@@ -18,9 +18,10 @@ from intpot.core.inspectors._utils import (
     python_type_name,
 )
 from intpot.core.inspectors.base import BaseInspector
-from intpot.core.models import _SENTINEL, ParameterInfo, ToolInfo
+from intpot.core.models import _SENTINEL, ParameterInfo, ToolInfo, sanitize_identifier
 from intpot.core.numeric_ranges import cli_numeric_range, cli_range_default
 from intpot.core.provenance import callable_source_metadata, inspected_callable_metadata
+from intpot.core.string_collections import cli_string_list
 from intpot.core.string_enums import (
     StringEnumSpec,
     annotation_string_enum,
@@ -325,6 +326,27 @@ def _registered_parameter_details(
     numeric_range, default = cli_range_default(
         numeric_range, python_type_name(annotation), default
     )
+    if enum is None:
+        option = hasattr(metadata, "prompt") or (
+            not hasattr(metadata, "param_decls")
+            and signature_default is not inspect.Parameter.empty
+            and signature_default is not Ellipsis
+        )
+        collection = cli_string_list(
+            annotation,
+            metadata,
+            default,
+            option=option,
+            automatic_envvar=automatic_envvar and option,
+            context_default=context_default,
+            unsupported_context=unsupported_context,
+        )
+        if collection is not None:
+            type_name, default, minimum_items = collection
+            annotation = (
+                (list[str] | None) if type_name.startswith("Optional[") else list[str]
+            )
+            numeric_range = dict(numeric_range, minimum_items=minimum_items)
     return (
         annotation,
         default,
@@ -507,9 +529,37 @@ def _registered_callback_provider(app: Any, seen: set[int] | None = None) -> boo
 
 class CLIInspector(BaseInspector):
     def inspect(self, app: Any) -> list[ToolInfo]:
+        return self._inspect(app)
+
+    def inspect_selection(self, app: Any, requested: set[str]) -> list[ToolInfo] | None:
+        """Narrow ordinary flat Typer registries before inspecting parameters."""
+        import typer
+        from typer.core import TyperCommand, TyperGroup
+
+        if (
+            type(app) is not typer.Typer
+            or app.registered_groups
+            or "_get_command" in vars(app)
+        ):
+            return None
+        group_cls = _registered_setting(app, None, "cls")
+        if group_cls is not None and group_cls is not TyperGroup:
+            return None
+        for command in app.registered_commands:
+            if type(command.callback) is not types.FunctionType or (
+                command.cls is not None and command.cls is not TyperCommand
+            ):
+                return None
+        # Choose the inspection path on the original app. Even an unselected
+        # sibling can require registered inspection and change projected aliases.
+        return self._inspect(app, requested=requested)
+
+    def _inspect(
+        self, app: Any, *, requested: set[str] | None = None
+    ) -> list[ToolInfo]:
         tools: list[ToolInfo] = []
         if _registered_callback_provider(app):
-            self._extract_registered_app(app, tools)
+            self._extract_registered_app(app, tools, requested=requested)
             return tools
 
         # Get the underlying Click group
@@ -527,7 +577,7 @@ class CLIInspector(BaseInspector):
         except Exception:
             registered = getattr(app, "registered_commands", None)
             if isinstance(registered, list):
-                self._extract_registered_app(app, tools)
+                self._extract_registered_app(app, tools, requested=requested)
                 return tools
 
         if click_group is None:
@@ -539,11 +589,13 @@ class CLIInspector(BaseInspector):
         # annotations/OptionInfo without running factories or callbacks.
         if self._uses_typer_type_descriptors(click_group):
             self._extract_registered_app(
-                self._descriptor_registration_view(click_group), tools
+                self._descriptor_registration_view(click_group),
+                tools,
+                requested=requested,
             )
             return tools
 
-        self._extract_commands(click_group, tools, prefix="")
+        self._extract_commands(click_group, tools, prefix="", requested=requested)
         return tools
 
     @staticmethod
@@ -612,6 +664,8 @@ class CLIInspector(BaseInspector):
         registration: Any = None,
         default_map: Any = None,
         unsupported_context: bool = False,
+        *,
+        requested: set[str] | None = None,
     ) -> None:
         """Inspect Typer callbacks when its Click tree cannot be constructed."""
         if seen is None:
@@ -653,6 +707,8 @@ class CLIInspector(BaseInspector):
             command_name = declared_name or callback.__name__.replace("_", "-")
             interface_name = f"{prefix}{command_name}"
             name = interface_name.replace("-", "_")
+            if requested is not None and sanitize_identifier(name) not in requested:
+                continue
             description = (
                 getattr(command, "help", None) or inspect.getdoc(callback) or ""
             )
@@ -775,6 +831,7 @@ class CLIInspector(BaseInspector):
                 if group_name
                 else default_map,
                 unsupported_context,
+                requested=requested,
             )
 
     def _extract_commands(
@@ -785,6 +842,8 @@ class CLIInspector(BaseInspector):
         automatic_envvar: bool = False,
         default_map: Any = None,
         unsupported_context: bool = False,
+        *,
+        requested: set[str] | None = None,
     ) -> None:
         """Recursively extract commands from Click/Typer groups."""
         unsupported_context = _unsupported_enum_context(
@@ -818,9 +877,15 @@ class CLIInspector(BaseInspector):
                     automatic_envvar=automatic_envvar,
                     default_map=_child_default_map(default_map, cmd_name),
                     unsupported_context=unsupported_context,
+                    requested=requested,
                 )
                 continue
 
+            if (
+                requested is not None
+                and sanitize_identifier(full_name) not in requested
+            ):
+                continue
             self._extract_single_command(
                 cmd,
                 full_name,
@@ -902,6 +967,26 @@ class CLIInspector(BaseInspector):
 
             original = callback_params.get(param.name)
             enum = annotation_string_enum(original.annotation) if original else None
+            minimum_items = None
+            if enum is None and original is not None:
+                list_annotation, list_metadata = _parameter_annotation_metadata(
+                    original.annotation, original.default
+                )
+                option = getattr(param, "param_type_name", None) == "option"
+                collection = cli_string_list(
+                    list_annotation,
+                    list_metadata,
+                    default,
+                    option=option,
+                    automatic_envvar=automatic_envvar
+                    and option
+                    and getattr(param, "allow_from_autoenv", True),
+                    context_default=_has_context_default(default_map, param.name),
+                    unsupported_context=unsupported_context,
+                    native_parameter=param,
+                )
+                if collection is not None:
+                    type_str, default, minimum_items = collection
             if enum is not None:
                 assert original is not None
                 _, metadata = _parameter_annotation_metadata(
@@ -960,6 +1045,7 @@ class CLIInspector(BaseInspector):
                     unsupported_callback=callable(getattr(param, "callback", None)),
                     informational_callback=informational_callback,
                     string_enum=enum,
+                    minimum_items=minimum_items,
                     **numeric_range,
                 )
             )

@@ -37,7 +37,7 @@ Inspected and registered tool metadata is compiled into immutable `ApplicationSc
 
 The source-to-target transform adjusts parameter placement, names, and aliases before the target generator renders Python. For instance, FastAPI path/query/body inputs cannot all become an equivalent CLI option or MCP argument: the transformer records the source semantics and only maps shapes it supports. Do not treat two schemas with similar field names as proof of equivalent validation or wire behavior—test the generated target itself.
 
-## Ordinary CLI string enums (unreleased)
+## Ordinary CLI string enums (v0.17.0+)
 
 Scalar choices/defaults from ordinary module-level string enums in regular packages
 retain detached `string_enum` metadata and symbolic default-member descriptors.
@@ -80,18 +80,33 @@ registered-command fallback inspection. An enum class alone does not describe a
 parameter whose native choices or parsing have been overridden. These guards do not
 translate CLI callbacks or lifecycle behavior.
 
+## Plain string-list CLI conversion (v0.17.0+)
+
+Source checkout supports required variadic `list[str]` arguments (minimum one value)
+and optional repeatable `list[str]` options. Input order and duplicates are preserved;
+omission follows the installed source normalizer (`None` on modern Typer, `[]` on the
+legacy floor). Outer `Optional[list[str]]` repeatable options are also supported.
+Required repeatable options, optional positional/nested collections, nullable elements,
+and context/environment/prompt/parser/factory-dependent forms refuse before writes.
+There is no unsupported-collection marker or specialized exception. This does not
+mean Docling conversion works: its callbacks remain a
+separate blocker. These are server-local native values, not upload or filesystem-safety
+features.
+
 The [Docling experiment](https://github.com/tugrulguner/intpot/blob/main/examples/external-applications/docling.md)
 verifies native HTML-to-Markdown file creation and overwriting, while Intpot still
 inspects its enum collections but refuses the selected command's three parameter
 callbacks. Callback/lifecycle semantics remain unresolved. Native Docling success is not a converted HTTP/MCP success.
 
-## Explicit tool selection (unreleased)
+## Explicit tool selection (v0.17.0+)
 
-`selected = app.select("mapping")` creates an independent conversion view after
-inspection. Names are exact canonical `ToolSchema.name` values shown by schema/JSON
+`selected = app.select("mapping")` creates an independent conversion view.
+Names are exact canonical `ToolSchema.name` values shown by schema/JSON
 inspection, not interface aliases or patterns. Empty, duplicate and unknown names fail.
 Selected tools retain source order and all normal guards; the original wrapper and
-framework application are unchanged. Selection cannot fix an uninspectable source.
+framework application are unchanged. For ordinary flat Typer apps, selection can skip
+parameter inspection of unselected commands. Nested or custom command trees and other
+source frameworks still require full inspection. The source is still imported normally.
 
 ```python
 import intpot
@@ -109,7 +124,7 @@ name in every source and refuses before any writes when a source lacks one. This
 not remove parameters from selected tools or bypass their callbacks/dependencies.
 Group callbacks and application lifecycle/configuration remain separate fidelity limits.
 
-The unreleased [trkit case study](https://github.com/tugrulguner/intpot/blob/main/examples/external-applications/trkit.md)
+The [trkit case study](https://github.com/tugrulguner/intpot/blob/main/examples/external-applications/trkit.md)
 qualifies a packaged Turkish slug workflow with required string input, default/custom
 separators, Unicode and helper errors. Normally import the package and call
 `intpot.load(imported_app).select("slug")`. Relative source imports can become absolute
@@ -117,7 +132,7 @@ when package context and already-loaded export identity agree; candidates are ne
 imported to probe them. The original package remains a runtime dependency. Direct
 namespace-package loading and root CLI options/lifecycle are not qualified by this case.
 Regular packages with `__init__.py` can also be loaded from a file path through the
-normal conversion CLI (unreleased). Qualified loading reuses matching cached modules,
+normal conversion CLI (v0.17.0+). Qualified loading reuses matching cached modules,
 rejects cached paths from another source tree and restores loader-owned import-path
 changes. Use a fresh conversion process when switching source trees or after edits.
 Standalone-file loading still does not add its directory to the import search path.
@@ -193,7 +208,7 @@ The original HTTP API can work while the generated CLI lacks its `Model` annotat
 
 
 
-## MCP-source numeric validation (unreleased)
+## MCP-source numeric validation (v0.17.0+)
 
 `examples/inventory_reservation.py` is an MCP inventory reservation service with
 bounded quantities and packs, defaults, a helper's stock-limit error and optional
@@ -214,10 +229,9 @@ strict constraints, unsupported defaults and factories are not silently discarde
 `intpot.UnsupportedMCPNumericRangeError` refuses generation before writes, even with
 scaffold permission. This is not general Pydantic, context, dependency, structured-model
 or arbitrary MCP behavior conversion. Inputs are a documented shared numeric domain;
-coercion, responses and errors remain framework-native. This capability is unreleased
-and is not included in public v0.16.0.
+coercion, responses and errors remain framework-native.
 
-## API-source numeric validation (unreleased)
+## API-source numeric validation (v0.17.0+)
 
 The storage-cost service in `examples/storage_quote.py` is a second application-led
 conformance case, with an HTTP API as its source. Run
@@ -239,13 +253,11 @@ even with scaffold permission. Existing dependency/callback refusal precedence r
 The marker is preserved through immutable schemas, adapters, hashes and detached JSON;
 false is omitted. This is a bounded numeric contract, not general Pydantic model or
 validator conversion. String constraints and arbitrary annotation metadata are not
-certified; input coercion and error/response formats remain target-native. Public
-v0.16.0 does not include this source capability. No package release is implied.
+certified; input coercion and error/response formats remain target-native.
 
-## Bounded numeric-range conversion (unreleased)
+## Bounded numeric-range conversion (v0.17.0+)
 
-**Availability:** source checkout containing this change only; public v0.16.0 does not
-provide this numeric-validation guarantee.
+**Availability:** requires Intpot v0.17.0 or later.
 
 A Typer CLI can declare inclusive numeric bounds with `typer.Option(min=..., max=...)`
 or `typer.Argument(min=..., max=...)`. The bounded conversion slice preserves ordinary
@@ -273,14 +285,14 @@ HTTP and MCP consumers, compares business totals and omitted defaults, checks re
 inputs and business errors, and verifies receipts are written only after successful
 validation. Public same-source conversion remains refused; the generated CLI check
 uses the existing low-level schema renderer. The source now uses plain terminal numeric
-`typer.echo(total)`: the unreleased CLI-to-MCP fix evaluates that expression once and
+`typer.echo(total)`: the CLI-to-MCP conversion evaluates that expression once and
 returns text matching the MCP `str` output schema. Plain numeric/text/None terminal echoes
 are covered; API scalar result types are unchanged. This is not general terminal capture:
 output options, binary streams, arbitrary explicit returns and all echo/control-flow
 forms are not certified. The MCP client still validates results against the output schema.
 This is executable application evidence, not a generated-text snapshot.
 
-### Silent CLI commands (unreleased)
+### Silent CLI commands (v0.17.0+)
 
 CLI-to-MCP conversion also maps normal completion without a returned value, bare
 `return`, and literal `return None` to empty text, consistent with its declared
@@ -505,7 +517,7 @@ a refusal control using a dynamically initialized module value rather than a rec
 literal. These capabilities are included in v0.11.0; the documented unsupported cases remain explicit.
 
 
-## Informational callbacks (unreleased)
+## Informational callbacks (v0.17.0+)
 
 The default conversion policy still refuses callback-bearing parameters. The opt-in
 `exclusive-informational` policy is a narrow exception for qualified informational
@@ -529,4 +541,4 @@ For runnable workflows, see [`examples/convert_informational.py`](https://github
 [`examples/convert_enum_export.py`](https://github.com/tugrulguner/intpot/blob/main/examples/convert_enum_export.py),
 and [`examples/selected_tools.py`](https://github.com/tugrulguner/intpot/blob/main/examples/selected_tools.py) with
 [`examples/convert_selected_tools.py`](https://github.com/tugrulguner/intpot/blob/main/examples/convert_selected_tools.py).
-These newer paths remain unreleased; published v0.16.0 features above remain available.
+These examples require Intpot v0.17.0 or later.

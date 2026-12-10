@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "intpot"
-version = "0.16.0"
+version = "0.17.0"
 description = "Define Python tools once and serve them as a Typer CLI, FastAPI app, or FastMCP server — or convert existing apps between all three"
 readme = "README.md"
 license = "MIT"
@@ -39,6 +39,7 @@ dev = [
     "intpot[all]",
     "towncrier>=25.8.0",
     "pyyaml>=6.0",
+    "httpx>=0.27",
 ]
 
 [project.urls]

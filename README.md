@@ -289,14 +289,14 @@ app.write("output/api_app.py", "api")
 
 **`IntpotApp`** (conversion wrapper, returned by `intpot.load()`):
 - `.to_cli()`, `.to_mcp()`, `.to_api()` — return generated code as strings
-- `.select(*tool_names)` — independent view of explicitly named source tools, retaining source order and all guards (unreleased)
+- `.select(*tool_names)` — independent view of explicitly named source tools, retaining source order and all guards (v0.17.0+)
 - `.schema` — immutable source `ApplicationSchema`, compiled once
 - `.project(target)` — immutable target projection used by generation
 - `.write(path, target)` — generate and write to a file in one step
 - `.tools` — detached `ToolInfo` compatibility objects; mutating them does not alter the schema
 - `.source_type` — detected framework type
 
-### Select tools explicitly (unreleased)
+### Select tools explicitly (v0.17.0+)
 
 Use canonical names from `app.schema.tools` or `intpot inspect --json`:
 
@@ -310,25 +310,40 @@ selected.write("mapping_mcp.py", "mcp")
 Selection returns an independent immutable-schema view in original source order.
 It does not modify the original framework app or drop parameters from selected tools.
 Empty selections, duplicate names and unknown names fail rather than silently producing
-partial output. Selection happens after source inspection; it cannot rescue an app
-whose source cannot be inspected. Every selected tool retains normal refusal guards.
+partial output. For ordinary flat Typer apps, selection can skip parameter inspection
+of unselected commands. Other sources still require full inspection. Selection does
+not skip importing the source or bypass any selected tool's refusal guards.
 The original wrapper still exposes and assesses the whole application.
 
-Ordinary scalar and optional repeatable string-enum CLI choices/defaults are supported in unreleased
-source for module-level enums exported by regular packages. Generated code retains
+For a real example, see [csv2vcard's `mapping` command](examples/external-applications/csv2vcard.md).
+The generated HTTP and MCP versions return the same mapping as the native CLI;
+the full application still refuses conversion because of an unsupported callback.
+
+Intpot v0.17.0 supports ordinary scalar and optional repeatable string-enum CLI choices
+and defaults for module-level enums exported by regular packages. Generated code retains
 the original enum type and rejects invalid choices before body effects. Unsupported
 custom/local enums and required/positional/nested collections refuse instead of becoming unchecked strings.
 Repeatable options preserve typed array elements, order, duplicates and None versus
 empty-list defaults; see the runnable [collection conformance driver](examples/enum_collection_conformance.py).
+Plain `list[str]` CLI collections are also supported in v0.17.0 and later:
+required variadic arguments require at least one value, while optional repeatable options
+preserve order, duplicates and the installed Typer omission value (`None` on modern
+versions, `[]` on the legacy floor). `ParameterInfo` and `ParameterSchema` expose
+optional `minimum_items` metadata (`None` or `1`); it is omitted from JSON when absent.
+This records the explicit CLI-required variadic minimum only, not inferred API/MCP
+array constraints. Outer `Optional[list[str]]` repeatable options are included in this
+bounded subset; context/environment/prompt/parser/factory-dependent collections refuse
+before writes, as do required repeatable options, optional positional and nested or
+nullable-element forms.
 The [Docling experiment](examples/external-applications/docling.md) records real native
 HTML-to-Markdown file effects and remaining conversion barriers; it does **not** claim
 working Docling HTTP/MCP conversion.
 
-The unreleased [trkit case study](examples/external-applications/trkit.md) converts a
+The [trkit case study](examples/external-applications/trkit.md) converts a
 packaged Turkish slug command with real text inputs and default/custom separators.
 Load its normally imported Typer instance; verified relative source imports become
 absolute while retaining the upstream package dependency. Regular-package file paths
-also work through `intpot to api|mcp ... --tool slug` (unreleased), with package context
+also work through `intpot to api|mcp ... --tool slug` (v0.17.0+), with package context
 and normal import caching. A cached package from another source tree is refused rather
 than overwritten; use a fresh conversion process. Root CLI lifecycle equivalence remains
 outside this case.
@@ -363,7 +378,7 @@ preserved by inspection, but API-to-CLI/MCP conversion refuses them with
 `UnsupportedFastAPIDependencyError` rather than emitting code with missing values. Full
 dependency injection mapping remains tracked in
 [#20](https://github.com/tugrulguner/intpot/issues/20). Review generated code when a source
-uses nested Typer command groups, repeatable CLI options, `Annotated[..., Body(...)]`,
+uses nested Typer command groups, unsupported repeatable CLI collection forms, `Annotated[..., Body(...)]`,
 Pydantic model parameters, routes with multiple HTTP methods, streaming, background tasks,
 or framework-specific error handling.
 
@@ -376,7 +391,7 @@ reports refusal on stderr with exit status 1 before writing output; `--dry-run` 
 refuses. This is a focused known-loss guard, not a general conversion assessment or
 callback transpiler. Source CLI behavior is unchanged.
 
-**Experimental source-checkout adaptation (unreleased):**
+**Experimental adaptation (v0.17.0+):**
 `load(app).to_api(callback_policy="exclusive-informational")` and the matching
 `to_mcp(...)` explicitly admit only
 qualified eager boolean informational callbacks with a verified no-op inactive branch
@@ -392,7 +407,7 @@ unqualified callback shapes remain refused. Other conversion guards still apply.
 The same programmatic policy is available on `assess()`, `project()` and `write()`;
 projected `ApplicationSchema.callback_policy` carries it into direct API/MCP generation.
 Legacy `to_tools()` lists cannot carry that application policy and restore callback
-refusal rather than silently lose it. The unreleased CLI exposes the same opt-in via
+refusal rather than silently lose it. The CLI exposes the same opt-in via
 `--callback-policy exclusive-informational` on `to api`, `to mcp` and `inspect`.
 Inspection keeps raw source metadata and adds a policy-aware assessment (JSON or table
 plus assessment); conversion and directory previews retain all guards before writes.
@@ -408,7 +423,6 @@ are conservatively refused before reading their annotations. Registry preflight
 avoids native wrapper construction evaluating parameter-callback providers, including
 whole `Annotated` type aliases and argument callbacks; registered inspection retains refusal. Use Python 3.11 for
 this example. This opt-in does not add provider evaluation support.
-Public v0.16.0 does not include this capability.
 
 Referenced absolute imports inside module-level `if`/`try` branches can also be retained
 when the callable's live global binding is identical to the corresponding export of an
@@ -463,7 +477,7 @@ from a checkout to see source behavior, structured reports, and before-write ref
 
 
 
-## MCP-source numeric validation (unreleased)
+## MCP-source numeric validation (v0.17.0+)
 
 `examples/inventory_reservation.py` is an MCP inventory reservation service with
 bounded quantities and packs, defaults, a helper's stock-limit error and optional
@@ -484,10 +498,9 @@ strict constraints, unsupported defaults and factories are not silently discarde
 `intpot.UnsupportedMCPNumericRangeError` refuses generation before writes, even with
 scaffold permission. This is not general Pydantic, context, dependency, structured-model
 or arbitrary MCP behavior conversion. Inputs are a documented shared numeric domain;
-coercion, responses and errors remain framework-native. This capability is unreleased
-and is not included in public v0.16.0.
+coercion, responses and errors remain framework-native.
 
-## API-source numeric validation (unreleased)
+## API-source numeric validation (v0.17.0+)
 
 The storage-cost service in `examples/storage_quote.py` is a second application-led
 conformance case, with an HTTP API as its source. Run
@@ -509,13 +522,11 @@ even with scaffold permission. Existing dependency/callback refusal precedence r
 The marker is preserved through immutable schemas, adapters, hashes and detached JSON;
 false is omitted. This is a bounded numeric contract, not general Pydantic model or
 validator conversion. String constraints and arbitrary annotation metadata are not
-certified; input coercion and error/response formats remain target-native. Public
-v0.16.0 does not include this source capability. No package release is implied.
+certified; input coercion and error/response formats remain target-native.
 
-## Bounded numeric-range conversion (unreleased)
+## Bounded numeric-range conversion (v0.17.0+)
 
-**Availability:** source checkout containing this change only; public v0.16.0 does not
-provide this numeric-validation guarantee.
+**Availability:** requires Intpot v0.17.0 or later.
 
 A Typer CLI can declare inclusive numeric bounds with `typer.Option(min=..., max=...)`
 or `typer.Argument(min=..., max=...)`. The bounded conversion slice preserves ordinary
@@ -543,14 +554,14 @@ HTTP and MCP consumers, compares business totals and omitted defaults, checks re
 inputs and business errors, and verifies receipts are written only after successful
 validation. Public same-source conversion remains refused; the generated CLI check
 uses the existing low-level schema renderer. The source now uses plain terminal numeric
-`typer.echo(total)`: the unreleased CLI-to-MCP fix evaluates that expression once and
+`typer.echo(total)`: the CLI-to-MCP conversion evaluates that expression once and
 returns text matching the MCP `str` output schema. Plain numeric/text/None terminal echoes
 are covered; API scalar result types are unchanged. This is not general terminal capture:
 output options, binary streams, arbitrary explicit returns and all echo/control-flow
 forms are not certified. The MCP client still validates results against the output schema.
 This is executable application evidence, not a generated-text snapshot.
 
-### Silent CLI commands (unreleased)
+### Silent CLI commands (v0.17.0+)
 
 CLI-to-MCP conversion also maps normal completion without a returned value, bare
 `return`, and literal `return None` to empty text, consistent with its declared
@@ -855,10 +866,10 @@ implemented. The FastAPI input also includes routes with multiple HTTP methods. 
 inspection example. See [`callback_cli.py`](examples/callback_cli.py) for executable
 source validation, callback inspection, and intentional conversion refusal.
 
-### Runnable capability scripts (unreleased)
+### Runnable capability scripts (v0.17.0+)
 
-Use Python 3.11 from this source checkout with all extras for the newer workflows;
-public v0.16.0 does not include them. These are short teaching scripts, separate from
+Use Python 3.11 and the source checkout with all extras to run these example scripts.
+They require Intpot v0.17.0 or later and are separate from
 conformance drivers:
 
 - [Enum export application](examples/enum_export/app.py) and [conversion recipe](examples/convert_enum_export.py): select text/HTML exports with repeatable typed `--to` values.
@@ -867,8 +878,8 @@ conformance drivers:
 
 The [example guide](examples/README.md) supplies complete native, loopback HTTP and
 stdio MCP commands, source-package requirements, expected file effects and rejection
-boundaries. Keep ordinary callback refusal, server-filesystem paths and unreleased
-availability distinct from the published introductory examples.
+boundaries. Ordinary callback refusal still applies, and all file paths are local
+to the server.
 
 ## CLI Reference
 
@@ -973,7 +984,7 @@ All three take the same arguments:
 | `source` | Path to a source Python file or directory |
 | `--output`, `-o` | Output file/directory path (prints to stdout if omitted). Missing directories are created |
 | `--dry-run` | Print what would be generated, without writing any files |
-| `--tool NAME` | Select exact canonical tool names; repeatable; all selected guards remain active (unreleased) |
+| `--tool NAME` | Select exact canonical tool names; repeatable; all selected guards remain active (v0.17.0+) |
 | `--allow-scaffold` | Explicitly emit failing scaffolds for unrecovered function bodies |
 | `--verbose`, `-v` | Print detection details to stderr |
 

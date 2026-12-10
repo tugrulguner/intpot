@@ -15,15 +15,15 @@ uv version 0.5.1          # or: uv version --bump patch|minor|major
 
 That single command rewrites `pyproject.toml` and re-locks `uv.lock`.
 
-## v0.16.0 availability checks
+## v0.17.0 availability checks
 
-The occurrence-location release adds `reference_locations`, `source_digest` and
-`support_source_digests`; public v0.15.0 does not contain these fields. Keep the
-README, conversion boundaries, schema reference, shipped CLI/Python skills,
-`examples/reference_locations.py`, examples README and roadmap aligned on v0.16.0.
-Until publication, document the source-checkout path rather than implying the
-package index already serves the candidate. Preserve null/unavailable attribution
-limits, unchanged refusals and the older definition/binding-chain version history.
+Qualify the wheel and sdist in separate clean environments. Compare generated HTTP
+and stdio MCP behavior with the original CLI for pdfly 0.7.0 `rotate` and the
+pinned csv2vcard `mapping` example. These checks cover selected commands, not either
+complete application. Keep the README, website, shipped skills and examples aligned
+on minimum versions without implying the candidate is already on PyPI. Preserve
+the historical v0.16.0 availability of `reference_locations`, `source_digest` and
+`support_source_digests`.
 
 ## Steps
 

@@ -39,11 +39,20 @@ blocker per slice. Preserve successful results, rejected inputs, defaults, busin
 and relevant side effects over the documented shared input domain. Native CLI, HTTP and
 MCP response/error formats can differ; test and explain those adaptations explicitly.
 
+An additional bounded source-checkout slice now supports required variadic `list[str]`
+CLI arguments and optional repeatable `list[str]` options, preserving ordering, duplicates,
+and source Typer omission normalization. This requires v0.17.0 or newer.
+The `minimum_items` schema field records only an explicit required CLI variadic minimum;
+it does not infer API/MCP required-array validation. Outer `Optional[list[str]]` repeatable
+options are supported; nested collections and nullable elements remain unsupported and
+refuse before writes. See the runnable
+`examples/file_manifest.py` workflow and conversion-boundaries documentation.
+
 The first source slice is a bounded batch-order CLI with same-module helpers/constants
 and numeric option validation. Preserve ordinary finite inclusive non-clamping integer
 and floating ranges through generated interfaces, with explicit refusal for range
-semantics that cannot be retained. This work is unreleased; public v0.16.0 does not
-provide this guarantee. A capability slice must make a previously broken useful case
+semantics that cannot be retained. This requires v0.17.0 or newer.
+A capability slice must make a previously broken useful case
 execute successfully, not merely improve the explanation of its refusal.
 
 Grow a persistent source-versus-target conformance corpus with the application. Keep
@@ -59,7 +68,7 @@ coherent capability bundle warrants upgrading, with representative application e
 critical correctness/security fixes can justify an earlier release. Merged, documented
 source capabilities remain unreleased until separately approved publication.
 
-The next unreleased slice removes the batch-order example's manual string-formatting
+The v0.17.0 bundle removes the batch-order example's manual string-formatting
 workaround: plain terminal numeric echoes must pass the MCP client's declared text-output
 schema without disabling validation. Keep API scalar results unchanged and verify
 single evaluation and source-variable collisions alongside native consumer success.
@@ -74,7 +83,9 @@ A third application-led slice starts from `examples/inventory_reservation.py`, a
 MCP inventory reservation service. Compare original MCP with generated CLI/HTTP consumers,
 preserve bounded numeric validation and defaults, and retain stock-limit errors and
 receipt effects without pretending to translate mutable transactions or MCP contexts.
-Keep all three source-direction gains unreleased until a coherent bundle is approved.
+The CLI, API and MCP source-direction gains require v0.17.0 or newer. The same
+bundle qualifies selected commands from ordinary flat Typer apps: pdfly `rotate`
+and csv2vcard `mapping` are examples, not full-app compatibility claims.
 
 ### Released diagnostic foundation
 
@@ -327,7 +338,7 @@ live-versus-ejected parity remain separate executable test families.
 ## Phase 4 — Richer types and practical conversion coverage
 
 - [x] Preserve ordinary importable scalar CLI string-enum choices/defaults through
-      immutable metadata, generated type imports, and native validation in unreleased source.
+      immutable metadata, generated type imports, and native validation since v0.17.0.
       Controlled file-producing consumers are qualified; the Docling campaign has a
       native baseline and now inspects enum lists, but does not translate callbacks.
       This is not general enum/model or full-application conversion.
@@ -339,10 +350,10 @@ live-versus-ejected parity remain separate executable test families.
       [#9](https://github.com/tugrulguner/intpot/issues/9),
       [#38](https://github.com/tugrulguner/intpot/issues/38)).
 - [ ] Preserve repeatable Typer/Click options and collection cardinality in target schemas.
-      A bounded unreleased subset now supports optional repeatable string-enum lists
+      A bounded v0.17.0 subset supports optional repeatable string-enum lists
       with typed elements and native defaults/order/duplicates. Required/positional,
       arbitrary containers and non-enum repeatable fidelity remain separate work.
-- [ ] Broaden package and sibling import support beyond regular packages. Unreleased
+- [ ] Broaden package and sibling import support beyond regular packages. The v0.17.0
       regular-package file loading preserves qualified context and normal import caching,
       refusing cached source-tree conflicts. Standalone files still do not add their
       source directory to `sys.path`; namespace and arbitrary sibling loading remain deferred.

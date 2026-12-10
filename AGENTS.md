@@ -1,5 +1,14 @@
 # AGENTS.md
 
+Documentation changes must distinguish source-checkout capabilities from public
+availability. Keep examples/index, README, roadmap, shipped skills, and canonical
+website Markdown/MDX aligned; do not update generated website exports in a feature
+worktree. For plain CLI `list[str]`, document required variadic minimum one and optional
+repeatable lists only, preserve source omission normalization, and state unsupported
+forms and before-write refusal precisely. `minimum_items` is CLI-explicit metadata only,
+not inferred API/MCP array validation. Do not claim Docling conversion or PyPI availability
+for unreleased source behavior.
+
 Guidance for coding agents working **on intpot**. If you want intpot's skills for your
 *own* project instead, run `intpot add skills`.
 
@@ -133,11 +142,14 @@ allocates collision-safe enum/typing imports and `parameter_type` annotations; a
 clients must reject invalid values before effects. Preserve all callback guards and
 source-package dependencies; Docling native baseline is not converted-consumer proof.
 
-**Explicit tool selection (unreleased):** `IntpotApp.select(*tool_names)` filters an
-already-inspected immutable schema into an independent wrapper, preserving source order,
+**Explicit tool selection (unreleased):** `IntpotApp.select(*tool_names)` creates an
+independent immutable-schema wrapper, preserving source order,
 source metadata and all selected-tool guards. Use exact canonical names; reject empty,
 duplicate and unknown selections. CLI repeatable `--tool` uses the same selection path;
-directory batches validate every source before writes. Never mutate the source framework
+directory batches validate every source before writes. Before a full snapshot exists,
+ordinary flat Typer apps can skip detailed extraction for unselected commands after
+choosing the inspection path on the original app. Preserve group shape and context.
+Never mutate the source framework
 app, remove a selected tool's callback parameter, or interpret selection as permission
 to bypass callback/dependency/body/binding refusal. Conditional absolute source imports
 under module-level if/try require live binding identity against already-loaded module

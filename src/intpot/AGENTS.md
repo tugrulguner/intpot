@@ -101,6 +101,12 @@ the contracts a change has to keep.
   `.tools` returns detached copies, so mutating one must not change `.schema` or output.
 - A semantic field added to either representation must be mapped in both conversion
   directions and reviewed across every inspector, generator, transform, and serializer.
+- For the unreleased plain-string collection subset, `minimum_items` is optional and
+  restricted to `None`/`1`; inventory it in the shipped skill with this exact field
+  spelling. It captures explicit required CLI variadics only, not API/MCP required-array
+  inference. Preserve source builtin normalization for omitted repeatable options and
+  document unsupported forms as pre-write refusals; do not promise broad collection
+  support or introduce an unsupported-string-collection marker/exception.
 
 **Templates**
 
@@ -139,11 +145,14 @@ allocates collision-safe enum/typing imports and `parameter_type` annotations; a
 clients must reject invalid values before effects. Preserve all callback guards and
 source-package dependencies; Docling native baseline is not converted-consumer proof.
 
-**Explicit tool selection (unreleased):** `IntpotApp.select(*tool_names)` filters an
-already-inspected immutable schema into an independent wrapper, preserving source order,
+**Explicit tool selection (unreleased):** `IntpotApp.select(*tool_names)` creates an
+independent immutable-schema wrapper, preserving source order,
 source metadata and all selected-tool guards. Use exact canonical names; reject empty,
 duplicate and unknown selections. CLI repeatable `--tool` uses the same selection path;
-directory batches validate every source before writes. Never mutate the source framework
+directory batches validate every source before writes. Before a full snapshot exists,
+ordinary flat Typer apps can skip detailed extraction for unselected commands after
+choosing the inspection path on the original app. Preserve group shape and context.
+Never mutate the source framework
 app, remove a selected tool's callback parameter, or interpret selection as permission
 to bypass callback/dependency/body/binding refusal. Conditional absolute source imports
 under module-level if/try require live binding identity against already-loaded module

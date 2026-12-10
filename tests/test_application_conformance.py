@@ -25,10 +25,10 @@ def test_roadmap_prioritizes_application_capability_over_coordinate_completion()
         section = (
             (root / relative)
             .read_text()
-            .split("## Bounded numeric-range conversion (unreleased)", 1)[1]
+            .split("## Bounded numeric-range conversion (v0.17.0+)", 1)[1]
             .split("\n## ", 1)[0]
         )
-        assert "public v0.16.0 does not" in section
+        assert "requires Intpot v0.17.0 or later" in section
         assert "one-sided" in section and "Clamping" in section
         assert (
             "framework-specific" in section and "application_conformance.py" in section

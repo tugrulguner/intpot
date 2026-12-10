@@ -209,7 +209,8 @@ def run(checkout: Path, output: Path) -> dict[str, Any]:
     if (output / "invalid").exists() or (output / "missing").exists():
         raise RuntimeError("Rejected original inputs unexpectedly created output")
 
-    source = checkout / "csv2vcard" / "cli.py"
+    # Load the verified installed file, not a second copy of the imported package.
+    source = installed_root / "cli.py"
     application = intpot.load(source)
     conversions = {}
     for target in ("api", "mcp"):
