@@ -207,9 +207,14 @@ Intpot v0.17.0+ supports native `list[str]` required variadic arguments (at leas
 value) and optional repeatable `list[str]` options, retaining order, duplicates, and
 source builtin normalization (`None` on modern Typer, `[]` on the legacy floor).
 Outer `Optional[list[str]]` repeatable options are supported.
-Required repeatable options, optional positional or nested collections, nullable elements,
-and context, environment, prompt, parser, or factory-dependent collections are unsupported; guarded
-forms refuse before writes. This subset does not qualify Docling conversion.
+
+Unreleased: `list[str] | None = typer.Argument(None)` is supported as an optional
+positional string list with no minimum. Omission follows native Typer behavior.
+Other positional list defaults, nested collections, nullable elements, and
+context/environment/prompt/parser/factory-dependent forms refuse before writes.
+Required repeatable options also refuse before writes. This subset does not
+qualify Docling conversion.
+
 **The type field is `type_annotation`, not `annotation`.** `default` is a private sentinel
 when the parameter is required — check `param.required` rather than comparing against
 `None`.

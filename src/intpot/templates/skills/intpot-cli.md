@@ -180,10 +180,13 @@ is optional metadata on `ParameterInfo`/`ParameterSchema`, limited to `None` or 
 omitted from JSON when absent, and used only for explicitly required CLI variadics—not
 inferred for API/MCP required arrays.
 Outer `Optional[list[str]]` repeatable options are supported.
-Required repeatable options, optional positional or nested collections,
-nullable elements, and context/environment/prompt/parser/factory-dependent forms refuse
-before writes; do not assert general collection support or a validation marker/error
-field.
+
+Unreleased: `list[str] | None = typer.Argument(None)` is supported as an optional
+positional string list with no minimum. Omission follows native Typer behavior.
+Other positional list defaults, nested collections, nullable elements, and
+context/environment/prompt/parser/factory-dependent forms refuse before writes.
+Required repeatable options also refuse before writes. Do not assert general
+collection support or a validation marker/error field.
 
 Typer/Click parameter callbacks remain inspectable as `unsupported_callback=True` on
 parameter metadata (`to_dict()` includes the marker only when true). CLI-to-API/MCP
