@@ -86,7 +86,11 @@ Source checkout supports required variadic `list[str]` arguments (minimum one va
 and optional repeatable `list[str]` options. Input order and duplicates are preserved;
 omission follows the installed source normalizer (`None` on modern Typer, `[]` on the
 legacy floor). Outer `Optional[list[str]]` repeatable options are also supported.
-Required repeatable options, optional positional/nested collections, nullable elements,
+Unreleased source also accepts optional variadic `list[str] | None` arguments with a
+`None` default, preserving omission without imposing a minimum. For example, pdfly
+`cat` takes optional filenames and ranges. Always supply an output file in that
+workflow; its binary stdout mode is incompatible with stdio MCP.
+Required repeatable options, other optional positional/nested collections, nullable elements,
 and context/environment/prompt/parser/factory-dependent forms refuse before writes.
 There is no unsupported-collection marker or specialized exception. This does not
 mean Docling conversion works: its callbacks remain a

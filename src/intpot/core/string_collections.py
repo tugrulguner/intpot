@@ -105,6 +105,10 @@ def cli_string_list(
         ):
             raise TypeError("Unsupported string-list option default")
         return ("Optional[list[str]]" if nullable else "list[str]", default, None)
+    if nullable and default is None:
+        return "Optional[list[str]]", native_empty_list_default(), None
     if default is not _SENTINEL or nullable:
-        raise TypeError("Only required variadic string-list arguments are supported")
+        raise TypeError(
+            "Optional variadic string-list arguments require Optional[list[str]] and a None default"
+        )
     return "list[str]", default, 1
