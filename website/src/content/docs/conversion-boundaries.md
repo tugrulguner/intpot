@@ -80,6 +80,18 @@ registered-command fallback inspection. An enum class alone does not describe a
 parameter whose native choices or parsing have been overridden. These guards do not
 translate CLI callbacks or lifecycle behavior.
 
+## Scalar CLI paths (unreleased)
+
+For ordinary Typer `pathlib.Path` and `Path | None` parameters, send a path string
+to HTTP or MCP. Generated handlers receive a `Path` instance, including for string
+defaults; omitted `None` stays `None`. This lets handlers call methods such as
+`stat()` and `with_name()` without changing the original application.
+
+Paths refer to the server filesystem. Only accept trusted inputs. This is not a
+file transfer or sandbox mechanism and does not reproduce Typer's existence,
+permission, file/directory or resolution checks. Path collections and custom
+parsers are outside this support.
+
 ## Plain string-list CLI conversion (v0.17.0+)
 
 Source checkout supports required variadic `list[str]` arguments (minimum one value)

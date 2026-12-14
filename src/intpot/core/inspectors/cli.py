@@ -9,7 +9,8 @@ import inspect
 import tokenize
 import types
 from enum import Enum
-from typing import Annotated, Any, get_args, get_origin
+from pathlib import Path
+from typing import Annotated, Any, Union, get_args, get_origin
 
 from intpot.core.informational_callbacks import capture_parameter_informational_callback
 from intpot.core.inspectors._utils import (
@@ -120,6 +121,31 @@ def _parameter_annotation_metadata(
         )
 
     return annotation, metadata
+
+
+def _path_input(
+    annotation: Any, metadata: Any, default: Any, fallback: str
+) -> tuple[str, Any]:
+    """Preserve scalar pathlib inputs, not Click's generic file type label."""
+    if annotation is Path:
+        name = "pathlib.Path"
+    elif get_origin(annotation) in (Union, types.UnionType):
+        args = get_args(annotation)
+        if (
+            len(args) != 2
+            or not any(arg is Path for arg in args)
+            or not any(arg is type(None) for arg in args)
+        ):
+            return fallback, default
+        name = "pathlib.Path | None"
+    else:
+        return fallback, default
+    if any(
+        getattr(metadata, key, None) is not None for key in ("parser", "click_type")
+    ):
+        return fallback, default
+    # Generated frameworks can pass omitted defaults through without validation.
+    return name, Path(default) if type(default) is str else default
 
 
 def _plain_context_settings(settings: Any) -> Any:
@@ -777,10 +803,13 @@ class CLIInspector(BaseInspector):
                 enum = annotation_string_enum(annotation)
                 if enum is not None and default is not _SENTINEL:
                     default = _enum_parameter_default(enum, default)
+                type_str, default = _path_input(
+                    annotation, original_metadata, default, python_type_name(annotation)
+                )
                 parameters.append(
                     ParameterInfo(
                         name=param.name,
-                        type_annotation=python_type_name(annotation),
+                        type_annotation=type_str,
                         default=default,
                         description=parameter_description,
                         interface_name=parameter_interface_name,
@@ -1022,6 +1051,9 @@ class CLIInspector(BaseInspector):
             if original is not None:
                 original_annotation, original_metadata = _parameter_annotation_metadata(
                     original.annotation, original.default
+                )
+                type_str, default = _path_input(
+                    original_annotation, original_metadata, default, type_str
                 )
                 informational_callback = capture_parameter_informational_callback(
                     original_annotation,
