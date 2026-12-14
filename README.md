@@ -333,8 +333,13 @@ optional `minimum_items` metadata (`None` or `1`); it is omitted from JSON when 
 This records the explicit CLI-required variadic minimum only, not inferred API/MCP
 array constraints. Outer `Optional[list[str]]` repeatable options are included in this
 bounded subset; context/environment/prompt/parser/factory-dependent collections refuse
-before writes, as do required repeatable options, optional positional and nested or
-nullable-element forms.
+before writes, as do required repeatable options and nested or nullable-element forms.
+
+The unreleased source also accepts `list[str] | None = typer.Argument(None)` for
+optional positional arguments. See the [pdfly cat example](examples/README.md#pdfly-cat-unreleased)
+for a file-output workflow with omitted or repeated page ranges. Other optional
+positional list defaults remain unsupported.
+
 The [Docling experiment](examples/external-applications/docling.md) records real native
 HTML-to-Markdown file effects and remaining conversion barriers; it does **not** claim
 working Docling HTTP/MCP conversion.

@@ -89,6 +89,24 @@ values are rejected before output files. Native omission can be `None` or `[]` d
 on Typer; this application's default branch handles both. Explicit empty arrays are
 not a universal transport-omission contract.
 
+### pdfly cat (unreleased)
+
+Run from the checkout with Python 3.11. Use a new destination directory:
+
+```sh
+uv sync --locked --all-extras --python 3.11
+uv pip install 'pdfly==0.7.0'
+uv run --no-sync python examples/external_pdfly_cat.py pdfly-results
+```
+
+The driver selects `cat` from the installed CLI, generates HTTP and stdio MCP
+servers, then compares page counts, dimensions and order against native output.
+It uses a synthetic three-page PDF, first without a positional tail and then
+with a slice, a repeated filename and duplicate page indices. Always supply a
+server-local `output` path: pdfly otherwise writes binary data to stdout, which
+would disrupt stdio MCP. This is not an upload service, a path-validation
+guarantee or a full-app conversion. The generated servers still require pdfly.
+
 ### Plain string-list file manifest (unreleased)
 
 `file_manifest.py` hashes server-local source files and records path/label order,
