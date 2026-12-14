@@ -340,6 +340,11 @@ optional positional arguments. See the [pdfly cat example](examples/README.md#pd
 for a file-output workflow with omitted or repeated page ranges. Other optional
 positional list defaults remain unsupported.
 
+In unreleased source, generated HTTP and MCP handlers also receive `pathlib.Path`
+objects for scalar Typer `Path` inputs. The [pdfly file examples](examples/README.md#pdfly-file-paths-unreleased)
+compare five commands with the native CLI. Paths refer to the server filesystem;
+this does not implement uploads or reproduce Typer's filesystem checks.
+
 The [Docling experiment](examples/external-applications/docling.md) records real native
 HTML-to-Markdown file effects and remaining conversion barriers; it does **not** claim
 working Docling HTTP/MCP conversion.

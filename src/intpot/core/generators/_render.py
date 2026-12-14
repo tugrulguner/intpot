@@ -53,6 +53,9 @@ _TYPING_NAMES = {
 }
 
 
+_PATH_ANNOTATIONS = {"pathlib.Path", "pathlib.Path | None"}
+
+
 def _plain_string_collection(parameter: ParameterInfo | ParameterSchema) -> bool:
     return parameter.string_enum is None and parameter.type_annotation in {
         "list[str]",
@@ -262,6 +265,8 @@ def _collect_extra_imports(
                     seen.add(retained)
                     source_imports.append(retained)
         for parameter in tool.parameters:
+            if parameter.type_annotation in _PATH_ANNOTATIONS:
+                default_imports.add(f"import pathlib as {aliases['pathlib']}")
             if _plain_string_collection(parameter):
                 default_imports.add(f"import builtins as {aliases['builtins']}")
                 if parameter.type_annotation.startswith("Optional["):
@@ -1042,6 +1047,8 @@ def render_template(template_name: str, **kwargs: object) -> str:
     def parameter_type(parameter: ParameterInfo | ParameterSchema) -> str:
         spec = parameter.string_enum
         if spec is None:
+            if parameter.type_annotation in _PATH_ANNOTATIONS:
+                return parameter.type_annotation.replace("pathlib", aliases["pathlib"])
             if _plain_string_collection(parameter):
                 annotation = f"{aliases['builtins']}.list[{aliases['builtins']}.str]"
                 if parameter.type_annotation.startswith("Optional["):

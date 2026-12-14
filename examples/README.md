@@ -89,6 +89,24 @@ values are rejected before output files. Native omission can be `None` or `[]` d
 on Typer; this application's default branch handles both. Explicit empty arrays are
 not a universal transport-omission contract.
 
+### pdfly file paths (unreleased)
+
+From the checkout, use a new output directory and Python 3.11:
+
+```sh
+uv sync --locked --all-extras --python 3.11
+uv pip install 'pdfly==0.7.0' pillow httpx
+uv run --no-sync python examples/external_pdfly_paths.py pdfly-path-results
+```
+
+The example generates one HTTP app and one stdio MCP server with five commands:
+`compress`, `uncompress`, `extract-annotated-pages`, `extract-images` and
+`update-offsets`. Each consumer gets its own copy of a synthetic PDF. The driver
+compares page dimensions, order and annotation counts, or extracted image names
+and bytes, against the native CLI. It does not require file sizes to shrink.
+The default annotated-page destination exercises `Path.with_name`; the explicit
+image directory exercises `Path.mkdir`. Use trusted server-local paths only.
+
 ### pdfly cat (unreleased)
 
 Run from the checkout with Python 3.11. Use a new destination directory:

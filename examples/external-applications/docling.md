@@ -8,8 +8,8 @@ Docling HTTP or MCP conversion.**
 
 ## Run the experiment
 
-Use Python 3.11 and Intpot's current source checkout. The public Intpot version is
-still 0.16.0; this experiment is maintained against unreleased main.
+Use Python 3.11 and Intpot's current source checkout. Preserving scalar `Path`
+inputs does not remove the three parameter callbacks that block conversion.
 
 ```bash
 git clone https://github.com/docling-project/docling.git /path/to/docling
