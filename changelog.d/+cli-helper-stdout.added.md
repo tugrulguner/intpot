@@ -1,0 +1,1 @@
+Opt into per-request text capture with `app.capture_stdout()` for CLI commands that forward scalar arguments to a single installed module helper. Generated HTTP and MCP servers return the printed text without redirecting the server's stdout.

@@ -253,9 +253,19 @@ requires v0.17.0 or later.
 that declared one, otherwise `None`.
 
 
+**Unreleased printed results:** Use `app.select("meta").capture_stdout()` only
+for trusted CLI commands forwarding all scalar arguments in order to one
+installed synchronous module helper. HTTP `result` and MCP text include all
+printed text, not stderr or binary data. Each call starts a fresh interpreter
+with a 15-second timeout and a 1,048,576-character output limit. Do not use
+this for explicit returns, direct prints or helpers relying on shared state.
+
 **Ordinary CLI string enums (v0.17.0+):** `string_enum` is detached immutable
 `StringEnumSpec(module, name, members, nullable)` metadata. The initial subset is a
 module-level `str, Enum` or `StrEnum` exported by an already-loaded regular package.
+Unreleased: scalar choices also accept a direct `Enum` subclass with distinct
+plain string values. This does not extend to lists of plain `Enum` members or
+turn output printed by imported helpers into a response.
 Defaults use immutable `StringEnumDefault(enum, member)` descriptors, not live enum
 objects. JSON includes the descriptor only when present; its data-only `from_dict`
 helpers do not import modules. Live captures also retain weak, process-local identity

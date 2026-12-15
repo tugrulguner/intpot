@@ -18,6 +18,7 @@ from intpot.core.models import (
     _default_imports,
     _source_default,
 )
+from intpot.core.string_enums import StringEnumDefault
 from intpot.core.transforms import bind_global_name
 
 _TEMPLATES_DIR = Path(__file__).resolve().parent.parent.parent / "templates"
@@ -1062,6 +1063,16 @@ def render_template(template_name: str, **kwargs: object) -> str:
             annotation = f"{aliases['typing:Optional']}[{annotation}]"
         return annotation
 
+    def cli_option_default(value: object) -> str:
+        # Older Typer validates option defaults as wire choices before converting
+        # them to members. A plain Enum member isn't itself a string choice.
+        if isinstance(value, StringEnumDefault) and not issubclass(
+            value.enum.resolve(), str
+        ):
+            return repr(dict(value.enum.members)[value.member])
+        return _source_default(value, aliases)
+
+    env.filters["cli_option_default"] = cli_option_default
     env.filters["parameter_type"] = parameter_type
     env.filters["source_default"] = lambda value: _source_default(value, aliases)
     env.filters["fastapi_alias"] = lambda name: aliases[f"fastapi:{name}"]

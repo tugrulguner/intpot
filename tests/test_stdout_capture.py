@@ -1,0 +1,139 @@
+"""Consumer tests for explicitly captured CLI helper output."""
+
+import asyncio
+import os
+import runpy
+import sys
+from concurrent.futures import ThreadPoolExecutor
+
+import pytest
+from fastapi.testclient import TestClient
+from fastmcp import Client
+from fastmcp.client.transports import PythonStdioTransport
+from typer.testing import CliRunner
+
+import intpot
+
+
+@pytest.fixture
+def printer(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(tmp_path))
+    monkeypatch.setenv("PYTHONPATH", str(tmp_path))
+    (tmp_path / "report_helper.py").write_text("""import os, sys, time
+from pathlib import Path
+
+def report(value):
+    print("private", file=sys.stderr)
+    print(value)
+    if value == "fail":
+        raise ValueError("private")
+    if value == "large":
+        print("X" * 1100000)
+    if value == "exit":
+        os.write(1, b'"not a result"')
+        raise SystemExit(0)
+    if value == "binary":
+        sys.stdout.buffer.write(b"%PDF")
+    if value in ("left", "right"):
+        root = Path(__file__).parent
+        (root / value).write_text(str(os.getpid()))
+        other = root / ("right" if value == "left" else "left")
+        deadline = time.monotonic() + 5
+        while not other.exists():
+            if time.monotonic() > deadline:
+                raise TimeoutError("no overlap")
+            time.sleep(0.01)
+        print(value)
+""")
+    script = tmp_path / "source.py"
+    script.write_text("""import typer
+import report_helper
+app = typer.Typer()
+@app.command()
+def show(value: str):
+    report_helper.report(value)
+""")
+    try:
+        yield intpot.load(script)
+    finally:
+        sys.modules.pop("report_helper", None)
+
+
+def test_capture_is_explicit(printer, tmp_path):
+    message = "héllo ' $()"
+    native = CliRunner().invoke(printer.app, [message])
+    assert native.exit_code == 0
+    original = printer.schema
+    captured = printer.capture_stdout()
+    assert printer.schema is original
+    assert not captured.assess()["diagnostics"]
+    for app, expected in ((printer, None), (captured, {"result": native.stdout})):
+        api = app.write(tmp_path / "api.py", "api")
+        with TestClient(
+            runpy.run_path(str(api))["app"], raise_server_exceptions=False
+        ) as client:
+            response = client.post("/show", json=message)
+            assert response.status_code == 200, response.text
+            assert response.json() == expected
+            if app is captured:
+                for value in ("fail", "large", "exit", "binary"):
+                    error = client.post("/show", json=value)
+                    assert error.status_code == 500
+                    assert "private" not in error.text
+
+
+def test_concurrent_http_capture(printer, tmp_path):
+    api = printer.capture_stdout().write(tmp_path / "captured.py", "api")
+    app = runpy.run_path(str(api))["app"]
+    with TestClient(app) as client, ThreadPoolExecutor(max_workers=2) as pool:
+        calls = [pool.submit(client.post, "/show", json=v) for v in ("left", "right")]
+        assert [call.result().json() for call in calls] == [
+            {"result": "left\nleft\n"},
+            {"result": "right\nright\n"},
+        ]
+    assert (tmp_path / "left").read_text() != (tmp_path / "right").read_text()
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "return value",
+        "print(value)",
+        "print(value); print(value)",
+        "os.path.basename(value)",
+    ],
+)
+def test_capture_refuses_non_forwarders_before_write(tmp_path, body):
+    source = tmp_path / "unsupported.py"
+    source.write_text(
+        "import os\nimport typer\napp = typer.Typer()\n@app.command()\n"
+        f"def show(value: str):\n    {body}\n"
+    )
+    dest = tmp_path / "new" / "app.py"
+    with pytest.raises(ValueError, match="Capture requires"):
+        intpot.load(source).capture_stdout().write(dest, "api", allow_scaffold=True)
+    assert not dest.parent.exists()
+
+
+def test_stdio_capture_overlaps_without_cross_talk(printer, tmp_path):
+    server = printer.capture_stdout().write(tmp_path / "server.py", "mcp")
+
+    async def exercise():
+        transport = PythonStdioTransport(
+            server, python_cmd=sys.executable, env={"PYTHONPATH": str(tmp_path)}
+        )
+        async with Client(transport) as client:
+            results = await asyncio.gather(
+                *(client.call_tool("show", {"value": v}) for v in ("left", "right"))
+            )
+            for result, value in zip(results, ("left", "right"), strict=True):
+                item = result.content[0]
+                assert item.type == "text" and item.text == f"{value}\n{value}\n"
+            failure = await client.call_tool(
+                "show", {"value": "fail"}, raise_on_error=False
+            )
+            assert failure.is_error and "private" not in str(failure.content)
+
+    asyncio.run(exercise())
+    pids = {int((tmp_path / v).read_text()) for v in ("left", "right")}
+    assert len(pids) == 2 and os.getpid() not in pids

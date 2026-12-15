@@ -134,10 +134,12 @@ class StringEnumDefault:
 def capture_string_enum(
     candidate: Any, *, nullable: bool = False, many: bool = False
 ) -> StringEnumSpec:
-    if type(candidate) is not EnumType or candidate.__bases__ not in (
-        (str, Enum),
-        (StrEnum,),
-    ):
+    if type(candidate) is not EnumType:
+        raise TypeError("Only ordinary importable string enums are supported")
+    plain = candidate.__bases__ == (Enum,)
+    if plain and many:
+        raise TypeError("Plain Enum inputs are supported only as scalar choices")
+    if not plain and candidate.__bases__ not in ((str, Enum), (StrEnum,)):
         raise TypeError("Only ordinary importable string enums are supported")
     namespace = vars(candidate)
     for name in (
@@ -152,9 +154,12 @@ def capture_string_enum(
     ):
         if name in namespace:
             raise TypeError("Custom string-enum behavior is not supported")
-    if namespace.get("_new_member_") not in (
-        str.__new__,
-        vars(StrEnum).get("_new_member_"),
+    constructor = namespace.get("_new_member_")
+    if plain:
+        if constructor is not object.__new__:
+            raise TypeError("Custom string-enum constructors are not supported")
+    elif constructor is not str.__new__ and constructor is not vars(StrEnum).get(
+        "_new_member_"
     ):
         raise TypeError("Custom string-enum constructors are not supported")
     module_name = candidate.__module__

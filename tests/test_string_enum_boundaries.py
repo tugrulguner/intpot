@@ -224,7 +224,10 @@ def test_required_and_nullable_enum_cli_semantics(enum_package):
     [
         "from .modes import CustomMissing as Mode",
         "from .modes import CustomInit as Mode",
-        "from enum import Enum\nclass Mode(Enum): A='a'",
+        "from enum import Enum\nclass Mode(Enum): A='a'; B=2",
+        "from enum import Enum\nclass Mode(Enum): A='a'; B='a'",
+        "from enum import Enum\nclass Mode(Enum):\n A='a'\n def __str__(self): return 'x'",
+        "from enum import Enum\nclass Mode(Enum):\n A='a'\n def __new__(cls, v):\n  obj=object.__new__(cls); obj._value_=v; return obj",
         "from .modes import AliasMode as Mode",
     ],
 )

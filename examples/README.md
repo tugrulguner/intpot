@@ -89,6 +89,20 @@ values are rejected before output files. Native omission can be `None` or `[]` d
 on Typer; this application's default branch handles both. Explicit empty arrays are
 not a universal transport-omission contract.
 
+### pdfly text (unreleased)
+
+```sh
+uv sync --locked --all-extras --python 3.11
+uv pip install 'pdfly==0.7.0' httpx
+uv run --no-sync python examples/external_pdfly_stdout.py pdfly-text-results
+```
+
+Use a new directory. The example selects `meta`, `pagemeta` and `extract_links`,
+opts into `.capture_stdout()` and compares native text and JSON with FastAPI
+responses and stdio MCP results. It also checks invalid choices. Run with the
+same terminal width and color settings for each process. The installed helper
+must be importable in a new Python interpreter. Binary output is unsupported.
+
 ### pdfly file paths (unreleased)
 
 From the checkout, use a new output directory and Python 3.11:
