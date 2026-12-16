@@ -800,6 +800,7 @@ class ParameterInfo:
     string_enum: StringEnumSpec | None = None
     informational_callback: InformationalCallbackSpec | None = None
     minimum_items: int | None = None
+    plain_cli_scalar: bool = False
 
     def __post_init__(self) -> None:
         _validate_minimum_items(self.type_annotation, self.minimum_items, self.default)
@@ -935,6 +936,7 @@ class ParameterSchema:
     string_enum: StringEnumSpec | None = None
     informational_callback: InformationalCallbackSpec | None = None
     minimum_items: int | None = None
+    plain_cli_scalar: bool = False
 
     def __post_init__(self) -> None:
         _validate_minimum_items(self.type_annotation, self.minimum_items, self.default)
@@ -1078,6 +1080,7 @@ class ParameterSchema:
             string_enum=parameter.string_enum,
             informational_callback=parameter.informational_callback,
             minimum_items=parameter.minimum_items,
+            plain_cli_scalar=parameter.plain_cli_scalar,
         )
 
     @property
@@ -1105,6 +1108,7 @@ class ParameterSchema:
             string_enum=self.string_enum,
             informational_callback=self.informational_callback,
             minimum_items=self.minimum_items,
+            plain_cli_scalar=self.plain_cli_scalar,
         )
 
     def to_dict(self) -> dict[str, Any]:

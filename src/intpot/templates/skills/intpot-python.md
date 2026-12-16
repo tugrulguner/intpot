@@ -191,7 +191,7 @@ framework-visible spelling such as `send-email` when it differs.
 `param_source`, `placement`, `binding_name`, `interface_name`, `aliases`,
 `unsupported_callback`, `minimum`, `maximum`, `unsupported_numeric_range`,
 `unsupported_api_numeric_range`, `unsupported_mcp_numeric_range`, `string_enum`,
-`minimum_items`,
+`minimum_items`, `plain_cli_scalar`,
 `informational_callback`, plus a
 `required` property. `binding_name` preserves a source callable's valid Python parameter
 spelling when canonical sanitization changes it. `interface_name` is the primary
@@ -259,6 +259,10 @@ installed synchronous module helper. HTTP `result` and MCP text include all
 printed text, not stderr or binary data. Each call starts a fresh interpreter
 with a 15-second timeout and a 1,048,576-character output limit. Do not use
 this for explicit returns, direct prints or helpers relying on shared state.
+Custom parsers and unsupported annotations such as `datetime` and `UUID` are
+refused even when inspection displays a string input. `plain_cli_scalar` records
+an exact `str`, `int`, `float` or `bool` annotation matching the inspected type
+without a custom parser or Click type. Paths and enums use separate checks.
 
 **Ordinary CLI string enums (v0.17.0+):** `string_enum` is detached immutable
 `StringEnumSpec(module, name, members, nullable)` metadata. The initial subset is a

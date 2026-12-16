@@ -1,10 +1,12 @@
 """Consumer tests for explicitly captured CLI helper output."""
 
 import asyncio
+import inspect
 import os
 import runpy
 import sys
 from concurrent.futures import ThreadPoolExecutor
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -59,10 +61,84 @@ def show(value: str):
         sys.modules.pop("report_helper", None)
 
 
+@pytest.mark.parametrize("fallback", [False, True])
+@pytest.mark.parametrize("target", ["api", "mcp"])
+@pytest.mark.parametrize(
+    ("declaration", "raw", "expected"),
+    [
+        ("str", "two", "two"),
+        ("str = typer.Argument(..., parser=typed_report.upper)", "two", "TWO"),
+        ("Annotated[str, typer.Argument(parser=typed_report.upper)]", "two", "TWO"),
+        ("datetime", "2020-12-01", "2020"),
+        (
+            "UUID",
+            "12345678-1234-5678-1234-567812345678",
+            "12345678123456781234567812345678",
+        ),
+    ],
+)
+def test_capture_requires_plain_scalar(
+    tmp_path, monkeypatch, declaration, raw, expected, target, fallback
+):
+    monkeypatch.syspath_prepend(str(tmp_path))
+    monkeypatch.setenv("PYTHONPATH", str(tmp_path))
+    (tmp_path / "typed_report.py").write_text("""from datetime import datetime
+from uuid import UUID
+
+def upper(value: str) -> str:
+    return value.upper()
+
+def report(value):
+    if isinstance(value, datetime):
+        print(value.year)
+    elif isinstance(value, UUID):
+        print(value.hex)
+    else:
+        print(value)
+""")
+    source = tmp_path / "typed.py"
+    source.write_text(f"""from datetime import datetime
+from typing import Annotated
+from uuid import UUID
+import typer
+import typed_report
+app = typer.Typer()
+@app.command()
+def show(value: {declaration}):
+    typed_report.report(value)
+""")
+    try:
+        app = intpot.load(source)
+        native = CliRunner().invoke(app.app, [raw])
+        assert native.exit_code == 0, native.exception
+        assert native.stdout == expected + "\n"
+        if fallback:
+
+            def fail_tree():
+                raise RuntimeError("force registered fallback")
+
+            monkeypatch.setattr(app.app, "_get_command", fail_tree, raising=False)
+        dest = tmp_path / "out" / "generated.py"
+        if declaration == "str":
+            app.capture_stdout().write(dest, target)
+            assert dest.is_file()
+        else:
+            with pytest.raises(ValueError, match="Capture requires"):
+                app.capture_stdout().write(dest, target, allow_scaffold=True)
+            assert not dest.parent.exists()
+    finally:
+        sys.modules.pop("typed_report", None)
+
+
 def test_capture_is_explicit(printer, tmp_path):
     message = "héllo ' $()"
-    native = CliRunner().invoke(printer.app, [message])
+    # Older Click mixes stderr into stdout unless explicitly told not to.
+    options: dict[str, Any] = {}
+    if "mix_stderr" in inspect.signature(CliRunner).parameters:
+        options["mix_stderr"] = False
+    native = CliRunner(**options).invoke(printer.app, [message])
     assert native.exit_code == 0
+    assert native.stdout == message + "\n"
     original = printer.schema
     captured = printer.capture_stdout()
     assert printer.schema is original

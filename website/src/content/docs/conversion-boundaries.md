@@ -94,6 +94,8 @@ Use `app.select("meta").capture_stdout()` in Python before generating HTTP or
 MCP when the command body is a single synchronous `package.module.helper(...)`
 call with an explicit module import and all inputs forwarded in order. Supported
 inputs are scalar strings, numbers, booleans, paths and supported string enums.
+Capture checks the original annotation, not a fallback string label. Custom
+parsers, `datetime` and `UUID` inputs are refused before writing either target.
 Explicit returns, direct prints and multi-statement bodies do not qualify.
 
 Each request starts a fresh interpreter with a 15-second timeout. Install the

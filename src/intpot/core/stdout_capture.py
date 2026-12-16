@@ -109,11 +109,13 @@ def _adapt(tool: ToolSchema) -> ToolSchema:
         elif parameter.type_annotation in ("pathlib.Path", "pathlib.Path | None"):
             kinds.append("path")
             values.append(f"None if {arg} is None else {arg}.__fspath__()")
-        elif parameter.type_annotation in ("str", "int", "float", "bool") and not enum:
+        elif parameter.plain_cli_scalar and enum is None:
             kinds.append(None)
             values.append(arg)
         else:
-            raise ValueError("Capture requires scalar inputs")
+            raise ValueError(
+                "Capture requires supported scalar inputs without custom parsers"
+            )
     return replace(
         tool,
         is_async=True,
