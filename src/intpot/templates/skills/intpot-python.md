@@ -191,7 +191,7 @@ framework-visible spelling such as `send-email` when it differs.
 `param_source`, `placement`, `binding_name`, `interface_name`, `aliases`,
 `unsupported_callback`, `minimum`, `maximum`, `unsupported_numeric_range`,
 `unsupported_api_numeric_range`, `unsupported_mcp_numeric_range`, `string_enum`,
-`minimum_items`,
+`minimum_items`, `plain_cli_scalar`,
 `informational_callback`, plus a
 `required` property. `binding_name` preserves a source callable's valid Python parameter
 spelling when canonical sanitization changes it. `interface_name` is the primary
@@ -253,9 +253,23 @@ requires v0.17.0 or later.
 that declared one, otherwise `None`.
 
 
+**Unreleased printed results:** Use `app.select("meta").capture_stdout()` only
+for trusted CLI commands forwarding all scalar arguments in order to one
+installed synchronous module helper. HTTP `result` and MCP text include all
+printed text, not stderr or binary data. Each call starts a fresh interpreter
+with a 15-second timeout and a 1,048,576-character output limit. Do not use
+this for explicit returns, direct prints or helpers relying on shared state.
+Custom parsers and unsupported annotations such as `datetime` and `UUID` are
+refused even when inspection displays a string input. `plain_cli_scalar` records
+an exact `str`, `int`, `float` or `bool` annotation matching the inspected type
+without a custom parser or Click type. Paths and enums use separate checks.
+
 **Ordinary CLI string enums (v0.17.0+):** `string_enum` is detached immutable
 `StringEnumSpec(module, name, members, nullable)` metadata. The initial subset is a
 module-level `str, Enum` or `StrEnum` exported by an already-loaded regular package.
+Unreleased: scalar choices also accept a direct `Enum` subclass with distinct
+plain string values. This does not extend to lists of plain `Enum` members or
+turn output printed by imported helpers into a response.
 Defaults use immutable `StringEnumDefault(enum, member)` descriptors, not live enum
 objects. JSON includes the descriptor only when present; its data-only `from_dict`
 helpers do not import modules. Live captures also retain weak, process-local identity

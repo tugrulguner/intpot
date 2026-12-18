@@ -48,6 +48,14 @@ Live captured descriptors have weak, process-local identity evidence outside the
 immutable schema: replacing an export with a different class, even with identical
 members, refuses before writes. Equal fresh captures remain independent. JSON
 decoding stays data-only and does not establish an earlier live class identity.
+
+Unreleased source also accepts a direct `Enum` subclass with distinct plain
+string values for scalar CLI inputs, not collections. Use the values, not the
+member names, as choices. This supports pdfly 0.7.0's `json` and `text` inputs
+for `meta`, `pagemeta` and `extract-links`. Their helpers print instead of
+returning data: HTTP responses are null and MCP results contain empty text.
+These are not equivalent replacements for the native commands.
+
 Optional repeatable `list[Enum]` and `Optional[list[Enum]]` CLI options also preserve
 typed elements, order, duplicates and None/empty/nonempty defaults through typed
 HTTP/MCP arrays. `many=True` is omitted for scalar JSON. HTTP uses option aliases,
@@ -79,6 +87,22 @@ including scaffold generation, in both normal and
 registered-command fallback inspection. An enum class alone does not describe a
 parameter whose native choices or parsing have been overridden. These guards do not
 translate CLI callbacks or lifecycle behavior.
+
+## Printed CLI results (unreleased)
+
+Use `app.select("meta").capture_stdout()` in Python before generating HTTP or
+MCP when the command body is a single synchronous `package.module.helper(...)`
+call with an explicit module import and all inputs forwarded in order. Supported
+inputs are scalar strings, numbers, booleans, paths and supported string enums.
+Capture checks the original annotation, not a fallback string label. Custom
+parsers, `datetime` and `UUID` inputs are refused before writing either target.
+Explicit returns, direct prints and multi-statement bodies do not qualify.
+
+Each request starts a fresh interpreter with a 15-second timeout. Install the
+helper in that environment. HTTP returns the text under `result`; MCP returns
+text. JSON stays text. The limit is 1,048,576 characters. Binary streams, raw
+file descriptor writes and stderr are not results. Only use trusted helpers
+whose entire printed output can be disclosed. This is not a sandbox.
 
 ## Scalar CLI paths (unreleased)
 

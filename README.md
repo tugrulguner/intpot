@@ -325,6 +325,11 @@ the original enum type and rejects invalid choices before body effects. Unsuppor
 custom/local enums and required/positional/nested collections refuse instead of becoming unchecked strings.
 Repeatable options preserve typed array elements, order, duplicates and None versus
 empty-list defaults; see the runnable [collection conformance driver](examples/enum_collection_conformance.py).
+
+Unreleased source also accepts scalar choices from ordinary `Enum` classes with
+distinct string values, without requiring a `str` mixin. This does not include
+lists of plain enums or capture output printed by imported helpers.
+
 Plain `list[str]` CLI collections are also supported in v0.17.0 and later:
 required variadic arguments require at least one value, while optional repeatable options
 preserve order, duplicates and the installed Typer omission value (`None` on modern
@@ -344,6 +349,12 @@ In unreleased source, generated HTTP and MCP handlers also receive `pathlib.Path
 objects for scalar Typer `Path` inputs. The [pdfly file examples](examples/README.md#pdfly-file-paths-unreleased)
 compare five commands with the native CLI. Paths refer to the server filesystem;
 this does not implement uploads or reproduce Typer's filesystem checks.
+
+Unreleased: when a selected CLI command only forwards its arguments to an
+installed helper that prints its result, call `.capture_stdout()` before
+generating HTTP or MCP. The [pdfly text example](examples/README.md#pdfly-text-unreleased)
+compares the returned strings with native output. Use only for trusted helpers:
+all printed text is returned, including any diagnostics printed to stdout.
 
 The [Docling experiment](examples/external-applications/docling.md) records real native
 HTML-to-Markdown file effects and remaining conversion barriers; it does **not** claim

@@ -3,6 +3,9 @@
 **Ordinary CLI string enums (v0.17.0+):** `string_enum` is detached immutable
 `StringEnumSpec(module, name, members, nullable)` metadata. The initial subset is a
 module-level `str, Enum` or `StrEnum` exported by an already-loaded regular package.
+Unreleased: scalar choices also accept a direct `Enum` subclass with distinct
+plain string values. This does not extend to lists of plain `Enum` members or
+turn output printed by imported helpers into a response.
 Defaults use immutable `StringEnumDefault(enum, member)` descriptors, not live enum
 objects. JSON includes the descriptor only when present; its data-only `from_dict`
 helpers do not import modules. Live captures also retain weak, process-local identity

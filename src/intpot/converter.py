@@ -722,6 +722,20 @@ class IntpotApp:
         selected.__dict__["schema"] = schema
         return selected
 
+    def capture_stdout(self) -> IntpotApp:
+        """Opt into isolated text output for forwarded CLI helper calls."""
+        from intpot.core.stdout_capture import capture_schema
+
+        snapshot = self.schema
+        if snapshot.source_type != SourceType.CLI:
+            raise ValueError("Capture requires a CLI source")
+        # Check the original bindings and all existing guards before adapting.
+        for target in (SourceType.API, SourceType.MCP):
+            project_schema(snapshot, target)
+        captured = IntpotApp(self.source_type, self.app, self.source_path)
+        captured.__dict__["schema"] = capture_schema(snapshot)
+        return captured
+
     def assess(self, *, callback_policy: str | None = None) -> dict[str, Any]:
         """Report known refusals and per-target bindings, not complete fidelity."""
         return assess_schema(self.schema, callback_policy=callback_policy)

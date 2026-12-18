@@ -123,6 +123,14 @@ def _parameter_annotation_metadata(
     return annotation, metadata
 
 
+def _plain_cli_scalar(annotation: Any, metadata: Any, type_name: str) -> bool:
+    """A fallback Click label is not evidence of the original Python type."""
+    return any(
+        annotation is scalar and type_name == scalar.__name__
+        for scalar in (str, int, float, bool)
+    ) and all(getattr(metadata, key, None) is None for key in ("parser", "click_type"))
+
+
 def _path_input(
     annotation: Any, metadata: Any, default: Any, fallback: str
 ) -> tuple[str, Any]:
@@ -787,7 +795,7 @@ class CLIInspector(BaseInspector):
                 if native_parameter is not None:
                     aliases = _option_aliases(native_parameter)
                     parameter_interface_name = _primary_option_name(aliases)
-                _, original_metadata = _parameter_annotation_metadata(
+                original_annotation, original_metadata = _parameter_annotation_metadata(
                     annotations.get(param.name, param.annotation), param.default
                 )
                 informational_callback = capture_parameter_informational_callback(
@@ -815,6 +823,9 @@ class CLIInspector(BaseInspector):
                         interface_name=parameter_interface_name,
                         aliases=aliases,
                         unsupported_callback=unsupported_callback,
+                        plain_cli_scalar=_plain_cli_scalar(
+                            original_annotation, original_metadata, type_str
+                        ),
                         informational_callback=informational_callback,
                         string_enum=enum,
                         **numeric_range,
@@ -1048,12 +1059,16 @@ class CLIInspector(BaseInspector):
                 if default is not _SENTINEL:
                     default = _enum_parameter_default(enum, default)
             informational_callback = None
+            plain_cli_scalar = False
             if original is not None:
                 original_annotation, original_metadata = _parameter_annotation_metadata(
                     original.annotation, original.default
                 )
                 type_str, default = _path_input(
                     original_annotation, original_metadata, default, type_str
+                )
+                plain_cli_scalar = _plain_cli_scalar(
+                    original_annotation, original_metadata, type_str
                 )
                 informational_callback = capture_parameter_informational_callback(
                     original_annotation,
@@ -1075,6 +1090,7 @@ class CLIInspector(BaseInspector):
                     interface_name=_primary_option_name(aliases),
                     aliases=aliases,
                     unsupported_callback=callable(getattr(param, "callback", None)),
+                    plain_cli_scalar=plain_cli_scalar,
                     informational_callback=informational_callback,
                     string_enum=enum,
                     minimum_items=minimum_items,

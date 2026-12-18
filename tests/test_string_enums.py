@@ -9,6 +9,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 from fastmcp import Client
+from fastmcp.client.transports import PythonStdioTransport
 from typer.testing import CliRunner
 
 import intpot
@@ -639,7 +640,34 @@ def test_enum_schema_rejects_mismatched_default(enum_source):
         replace(parameter, string_enum={"name": "mutable"})
 
 
-def test_string_enum_native_and_generated_file_effects(enum_source, tmp_path):
+def test_plain_enum_collections_are_not_scalar_choices(enum_source):
+    modes = enum_source.with_name("modes.py")
+    modes.write_text(modes.read_text().replace("Mode(str, Enum)", "Mode(Enum)"))
+    enum_source.write_text(
+        enum_source.read_text().replace(
+            "mode: Mode = Mode.SAFE", "mode: list[Mode] = []"
+        )
+    )
+    with pytest.raises(TypeError, match="scalar choices"):
+        intpot.load(enum_source).to_api()
+
+
+@pytest.mark.parametrize(
+    "plain, fallback", [(False, False), (True, False), (True, True)]
+)
+def test_string_enum_native_and_generated_file_effects(
+    enum_source, tmp_path, monkeypatch, plain, fallback
+):
+    if plain:
+        modes = enum_source.with_name("modes.py")
+        modes.write_text(modes.read_text().replace("Mode(str, Enum)", "Mode(Enum)"))
+        enum_source.write_text(
+            enum_source.read_text()
+            .replace("= Mode.SAFE", "= typer.Option('safe', '--mode')")
+            .replace(
+                "    Path(output)", "    assert type(mode) is Mode\n    Path(output)"
+            )
+        )
     _, native = detect_source(enum_source)
     runner = CliRunner()
     effect = tmp_path / "effect"
@@ -652,6 +680,12 @@ def test_string_enum_native_and_generated_file_effects(enum_source, tmp_path):
     assert not effect.exists()
 
     loaded = intpot.load(enum_source)
+    if fallback:
+
+        def fail_tree():
+            raise RuntimeError("force registered fallback")
+
+        monkeypatch.setattr(loaded.app, "_get_command", fail_tree, raising=False)
     namespace: dict[str, Any] = {"__name__": "enum_generated_cli"}
     exec(CLIGenerator().generate(loaded.schema), namespace)
     for arguments, expected in (([], "safe"), (["--mode", "fast"], "fast")):
@@ -683,10 +717,16 @@ def test_string_enum_native_and_generated_file_effects(enum_source, tmp_path):
         assert not effect.exists()
 
     mcp: dict[str, Any] = {"__name__": "enum_generated_mcp"}
-    exec(loaded.to_mcp(), mcp)
+    if plain:
+        server = tmp_path / "server.py"
+        loaded.write(server, "mcp")
+        transport = PythonStdioTransport(server, python_cmd=sys.executable)
+    else:
+        exec(loaded.to_mcp(), mcp)
+        transport = mcp["mcp"]
 
     async def call():
-        async with Client(mcp["mcp"]) as client:
+        async with Client(transport) as client:
             for extra, expected in (({}, "safe"), ({"mode": "fast"}, "fast")):
                 result = await client.call_tool("run", {"output": str(effect), **extra})
                 assert result.content[0].text == expected
