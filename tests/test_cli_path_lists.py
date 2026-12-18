@@ -98,7 +98,9 @@ def test_required_paths(tmp_path, monkeypatch, fallback, declaration):
     asyncio.run(exercise())
 
 
-@pytest.mark.parametrize("code", ["status()", "code=status()"])
+@pytest.mark.parametrize(
+    "code", ["status()", "code=status()", "**{'code': status()}", "*[status()]"]
+)
 def test_computed_exit_runs_once_and_terminates(tmp_path, code):
     source = tmp_path / "exit_status.py"
     source.write_text(f"""from pathlib import Path
@@ -142,6 +144,32 @@ def finish(output: Path, value: int):
             assert path.read_text() == "called"
 
     asyncio.run(exercise())
+
+
+@pytest.mark.parametrize("target", ["api", "mcp"])
+def test_nested_exit_refused_before_write(tmp_path, target):
+    source = tmp_path / "nested.py"
+    source.write_text("""from pathlib import Path
+import typer
+app = typer.Typer()
+@app.command()
+def finish(output: Path, paths: list[Path]):
+    def stop():
+        raise typer.Exit(code=int(paths[0].name))
+    stop()
+    output.write_text('unreachable')
+""")
+    loaded = intpot.load(source)
+    output = tmp_path / "unreachable"
+    for value in (0, 2):
+        result = CliRunner().invoke(loaded.app, [str(output), str(value)])
+        assert result.exit_code == value
+        assert not output.exists()
+    dest = tmp_path / "out" / f"{target}.py"
+    with pytest.raises(TypeError, match=r"nested typer\.Exit"):
+        loaded.write(dest, target, allow_scaffold=True)
+    assert not dest.parent.exists()
+    assert not output.exists()
 
 
 @pytest.mark.parametrize("fallback", [False, True])

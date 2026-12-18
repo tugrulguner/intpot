@@ -125,6 +125,9 @@ validate the paths. Nondefault filesystem flags on the outer argument, custom
 parsers, optional lists, nullable elements and repeatable path options refuse
 before generation. A nonzero `raise typer.Exit(code=exit_code)` signals a
 failure, not a successful empty result. Files already written are not rolled back.
+Command-level exits evaluate unpacked arguments once. Intpot refuses exits in
+nested functions or classes before writing either target because returning from
+a helper would let the command continue.
 
 ## Plain string-list CLI conversion (v0.17.0+)
 

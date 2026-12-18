@@ -446,19 +446,35 @@ class _TyperExitTransformer(ast.NodeTransformer):
     def __init__(self, target: SourceType) -> None:
         self.target = target
 
+    def _nested_scope(self, node: ast.AST) -> ast.AST:
+        # A return here would exit the helper, not the command.
+        for child in ast.walk(node):
+            if (
+                isinstance(child, ast.Raise)
+                and child.exc
+                and self._is_typer_exit(child.exc)
+            ):
+                raise TypeError("Cannot convert nested typer.Exit or typer.Abort")
+        return node
+
+    visit_FunctionDef = visit_AsyncFunctionDef = visit_ClassDef = _nested_scope
+
     def visit_Raise(self, node: ast.Raise) -> ast.AST:
         if node.exc and self._is_typer_exit(node.exc):
-            # For MCP/API: just return None (or raise RuntimeError for non-zero)
             call = node.exc
             assert isinstance(call, ast.Call)
-            code = (
-                call.args[0]
-                if call.args
-                else next((kw.value for kw in call.keywords if kw.arg == "code"), None)
-            )
             success = ast.Return(value=None)
-            if code is None:
-                return success
+            match call.args, call.keywords:
+                case [], []:
+                    return success
+                case [code], [] if not isinstance(code, ast.Starred):
+                    pass
+                case [], [ast.keyword(arg="code", value=code)]:
+                    pass
+                case _:
+                    # Bind unpacked arguments once, including duplicate-key errors.
+                    call.func = ast.parse("lambda code=0: code", mode="eval").body
+                    code = call
             message = "CLI command failed"
             if isinstance(code, ast.Constant) and isinstance(code.value, int):
                 if not code.value:
