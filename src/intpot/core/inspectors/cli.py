@@ -134,7 +134,12 @@ def _plain_cli_scalar(annotation: Any, metadata: Any, type_name: str) -> bool:
 def _path_input(
     annotation: Any, metadata: Any, default: Any, fallback: str
 ) -> tuple[str, Any]:
-    """Preserve scalar pathlib inputs, not Click's generic file type label."""
+    """Preserve public pathlib names after collection validation."""
+    # Python 3.13 renders list[Path] as list[pathlib._local.Path].
+    if get_origin(annotation) is list:
+        items = get_args(annotation)
+        if len(items) == 1 and items[0] is Path:
+            return "list[pathlib.Path]", default
     if annotation is Path:
         name = "pathlib.Path"
     elif get_origin(annotation) in (Union, types.UnionType):
