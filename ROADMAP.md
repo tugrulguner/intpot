@@ -50,6 +50,8 @@ refuse before writes. See the runnable
 The unreleased `examples/external_pdfly_cat.py` adds a file-output comparison for
 optional variadic `list[str] | None` arguments with a `None` default. It does not
 qualify binary stdout or arbitrary positional collections.
+The unreleased `examples/external_pdfly_x2pdf.py` compares required variadic
+paths across native Typer, loopback HTTP and stdio MCP, including repeated files.
 
 The first source slice is a bounded batch-order CLI with same-module helpers/constants
 and numeric option validation. Preserve ordinary finite inclusive non-clamping integer

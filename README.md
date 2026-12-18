@@ -350,6 +350,10 @@ objects for scalar Typer `Path` inputs. The [pdfly file examples](examples/READM
 compare five commands with the native CLI. Paths refer to the server filesystem;
 this does not implement uploads or reproduce Typer's filesystem checks.
 
+Unreleased: required positional `list[Path]` inputs accept a nonempty array of
+trusted server-local paths. The [pdfly x2pdf example](examples/README.md#pdfly-x2pdf-unreleased)
+combines a PNG, a two-page PDF and the same PNG again through HTTP and MCP.
+
 Unreleased: when a selected CLI command only forwards its arguments to an
 installed helper that prints its result, call `.capture_stdout()` before
 generating HTTP or MCP. The [pdfly text example](examples/README.md#pdfly-text-unreleased)
