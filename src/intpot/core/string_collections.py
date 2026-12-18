@@ -1,10 +1,11 @@
-"""Bounded plain CLI string-list normalization, without source execution."""
+"""Bounded CLI string and path list normalization, without source execution."""
 
 from __future__ import annotations
 
 import inspect
 import types
-from typing import Any, Union, get_args, get_origin
+from pathlib import Path
+from typing import Annotated, Any, Union, get_args, get_origin
 
 from intpot.core.models import _SENTINEL
 
@@ -33,7 +34,36 @@ def native_empty_list_default() -> Any:
     return value
 
 
-def cli_string_list(
+def _guard_path_metadata(info: Any) -> None:
+    keys = (
+        "parser",
+        "click_type",
+        "callback",
+        "default_factory",
+        "envvar",
+        "path_type",
+    )
+    if any(getattr(info, key, None) is not None for key in keys):
+        raise TypeError("Unsupported path-list argument metadata")
+
+
+def _path_element(element: Any) -> bool:
+    if get_origin(element) is not Annotated:
+        return element is Path
+    base, *extras = get_args(element)
+    if base is not Path:
+        return False
+    from typer.models import ArgumentInfo
+
+    if len(extras) != 1 or type(extras[0]) is not ArgumentInfo:
+        raise TypeError("Unsupported path-list element metadata")
+    if extras[0].default is not Ellipsis:
+        raise TypeError("Unsupported path-list element default")
+    _guard_path_metadata(extras[0])
+    return True
+
+
+def cli_primitive_list(
     annotation: Any,
     metadata: Any,
     default: Any,
@@ -62,7 +92,33 @@ def cli_string_list(
             raise TypeError("Only plain string-list collections are supported")
     if origin not in (list, tuple):
         return None
-    if origin is not list or get_args(annotation) != (str,):
+    args = get_args(annotation)
+    if origin is not list or len(args) != 1:
+        raise TypeError("Only plain string-list collections are supported")
+    if _path_element(args[0]):
+        if option or nullable or default is not _SENTINEL:
+            raise TypeError("Only required variadic path-list arguments are supported")
+        _guard_path_metadata(metadata)
+        # Typer applies filesystem flags on the argument itself, not on the
+        # nested element metadata used by list[Annotated[Path, Argument()]].
+        if any(
+            getattr(metadata, key, False) is not False
+            for key in ("exists", "resolve_path", "writable", "allow_dash", "is_eager")
+        ) or any(
+            getattr(metadata, key, True) is not True
+            for key in ("file_okay", "dir_okay", "readable", "expose_value")
+        ):
+            raise TypeError("Unsupported path-list filesystem or argument settings")
+        if automatic_envvar or unsupported_context or context_default:
+            raise TypeError("Context-backed path-list arguments are not supported")
+        if native_parameter is not None and (
+            getattr(native_parameter, "nargs", None) != -1
+            or not getattr(native_parameter, "required", False)
+            or getattr(native_parameter.type, "name", None) != "path"
+        ):
+            raise TypeError("Unsupported native path-list argument shape")
+        return "list[pathlib.Path]", default, 1
+    if args[0] is not str:
         raise TypeError("Only plain string-list collections are supported")
     if getattr(metadata, "default_factory", None) is not None:
         raise TypeError("String-list default factories are not supported")

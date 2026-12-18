@@ -113,8 +113,18 @@ defaults; omitted `None` stays `None`. This lets handlers call methods such as
 
 Paths refer to the server filesystem. Only accept trusted inputs. This is not a
 file transfer or sandbox mechanism and does not reproduce Typer's existence,
-permission, file/directory or resolution checks. Path collections and custom
-parsers are outside this support.
+permission, file/directory or resolution checks.
+
+## Required CLI path lists (unreleased)
+
+For `list[Path]` and `list[Annotated[Path, typer.Argument(...)]]` positional
+inputs, send a nonempty array of trusted server-local path strings. HTTP and
+MCP pass `Path` objects to the handler in order, including duplicates. As in
+the tested Typer versions, filesystem flags on the nested element do not
+validate the paths. Nondefault filesystem flags on the outer argument, custom
+parsers, optional lists, nullable elements and repeatable path options refuse
+before generation. A nonzero `raise typer.Exit(code=exit_code)` signals a
+failure, not a successful empty result. Files already written are not rolled back.
 
 ## Plain string-list CLI conversion (v0.17.0+)
 

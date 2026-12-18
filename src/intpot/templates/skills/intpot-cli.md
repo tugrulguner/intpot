@@ -184,6 +184,12 @@ omitted from JSON when absent, and used only for explicitly required CLI variadi
 inferred for API/MCP required arrays.
 Outer `Optional[list[str]]` repeatable options are supported.
 
+Unreleased: required positional `list[Path]` and
+`list[Annotated[Path, typer.Argument(...)]]` use nonempty arrays of trusted
+server-local path strings. Order and duplicates are preserved. No uploads or
+filesystem validation. Optional path lists, path options with multiple values
+and custom parsers are unsupported.
+
 Unreleased: `list[str] | None = typer.Argument(None)` is supported as an optional
 positional string list with no minimum. Omission follows native Typer behavior.
 Other positional list defaults, nested collections, nullable elements, and

@@ -451,21 +451,31 @@ class _TyperExitTransformer(ast.NodeTransformer):
             # For MCP/API: just return None (or raise RuntimeError for non-zero)
             call = node.exc
             assert isinstance(call, ast.Call)
-            code = 0
-            if call.args:
-                arg = call.args[0]
-                if isinstance(arg, ast.Constant) and isinstance(arg.value, int):
-                    code = arg.value
-            if code != 0:
-                return ast.Raise(
-                    exc=ast.Call(
-                        func=ast.Name(id="RuntimeError", ctx=ast.Load()),
-                        args=[ast.Constant(value=f"Exit code {code}")],
-                        keywords=[],
-                    ),
-                    cause=None,
-                )
-            return ast.Return(value=None)
+            code = (
+                call.args[0]
+                if call.args
+                else next((kw.value for kw in call.keywords if kw.arg == "code"), None)
+            )
+            success = ast.Return(value=None)
+            if code is None:
+                return success
+            message = "CLI command failed"
+            if isinstance(code, ast.Constant) and isinstance(code.value, int):
+                if not code.value:
+                    return success
+                message = f"Exit code {code.value}"
+            failure = ast.Raise(
+                exc=ast.Call(
+                    func=ast.Name(id="RuntimeError", ctx=ast.Load()),
+                    args=[ast.Constant(value=message)],
+                    keywords=[],
+                ),
+                cause=None,
+            )
+            if isinstance(code, ast.Constant) and isinstance(code.value, int):
+                return failure
+            # Evaluate the exit expression once; even a zero exit terminates.
+            return ast.If(test=code, body=[failure], orelse=[success])
         return node
 
     def _is_typer_exit(self, node: ast.expr) -> bool:

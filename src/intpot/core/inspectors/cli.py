@@ -22,7 +22,7 @@ from intpot.core.inspectors.base import BaseInspector
 from intpot.core.models import _SENTINEL, ParameterInfo, ToolInfo, sanitize_identifier
 from intpot.core.numeric_ranges import cli_numeric_range, cli_range_default
 from intpot.core.provenance import callable_source_metadata, inspected_callable_metadata
-from intpot.core.string_collections import cli_string_list
+from intpot.core.string_collections import cli_primitive_list
 from intpot.core.string_enums import (
     StringEnumSpec,
     annotation_string_enum,
@@ -366,7 +366,7 @@ def _registered_parameter_details(
             and signature_default is not inspect.Parameter.empty
             and signature_default is not Ellipsis
         )
-        collection = cli_string_list(
+        collection = cli_primitive_list(
             annotation,
             metadata,
             default,
@@ -377,9 +377,12 @@ def _registered_parameter_details(
         )
         if collection is not None:
             type_name, default, minimum_items = collection
-            annotation = (
-                (list[str] | None) if type_name.startswith("Optional[") else list[str]
-            )
+            if type_name == "list[pathlib.Path]":
+                annotation = list[Path]
+            else:
+                annotation = (
+                    list[str] | None if type_name.startswith("Optional[") else list[str]
+                )
             numeric_range = dict(numeric_range, minimum_items=minimum_items)
     return (
         annotation,
@@ -1013,7 +1016,7 @@ class CLIInspector(BaseInspector):
                     original.annotation, original.default
                 )
                 option = getattr(param, "param_type_name", None) == "option"
-                collection = cli_string_list(
+                collection = cli_primitive_list(
                     list_annotation,
                     list_metadata,
                     default,
