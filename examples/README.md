@@ -89,6 +89,20 @@ values are rejected before output files. Native omission can be `None` or `[]` d
 on Typer; this application's default branch handles both. Explicit empty arrays are
 not a universal transport-omission contract.
 
+### pdfly x2pdf (unreleased)
+
+```sh
+uv sync --locked --all-extras --python 3.11
+uv pip install 'pdfly==0.7.0' pillow httpx
+uv run --no-sync python examples/external_pdfly_x2pdf.py pdfly-x2pdf-results
+```
+
+Use a new output directory. The native CLI, loopback HTTP server and stdio MCP
+server each receive an image, a two-page PDF and the same image again. Compare
+page dimensions and image counts, and verify empty input produces no output.
+All paths are local to the server. A failed conversion can leave a partial PDF;
+check the response, not just whether a file exists.
+
 ### pdfly text (unreleased)
 
 ```sh

@@ -208,6 +208,12 @@ value) and optional repeatable `list[str]` options, retaining order, duplicates,
 source builtin normalization (`None` on modern Typer, `[]` on the legacy floor).
 Outer `Optional[list[str]]` repeatable options are supported.
 
+Unreleased: required positional `list[Path]` and
+`list[Annotated[Path, typer.Argument(...)]]` use `list[pathlib.Path]` with
+`minimum_items=1`. HTTP and MCP preserve order and duplicates. Only pass trusted
+server-local paths; no uploads or filesystem validation. Optional path lists,
+repeatable path options and custom parsers are unsupported.
+
 Unreleased: `list[str] | None = typer.Argument(None)` is supported as an optional
 positional string list with no minimum. Omission follows native Typer behavior.
 Other positional list defaults, nested collections, nullable elements, and

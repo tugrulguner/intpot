@@ -766,6 +766,10 @@ def _validate_minimum_items(annotation: str, minimum: int | None, default: Any) 
         return
     if type(minimum) is not int or minimum != 1:
         raise ValueError("minimum_items must be None or the supported minimum 1")
+    if annotation == "list[pathlib.Path]":
+        if default is not _SENTINEL:
+            raise ValueError("A variadic path list cannot have a default")
+        return
     if annotation not in {"list[str]", "List[str]"}:
         raise ValueError("minimum_items requires a plain string-list annotation")
     if default is not _SENTINEL:
