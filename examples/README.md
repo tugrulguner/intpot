@@ -103,6 +103,25 @@ page dimensions and image counts, and verify empty input produces no output.
 All paths are local to the server. A failed conversion can leave a partial PDF;
 check the response, not just whether a file exists.
 
+### pdfly signing and verification (unreleased)
+
+```sh
+uv sync --locked --all-extras --python 3.11
+uv pip install 'pdfly==0.7.0' pillow httpx
+uv run --no-sync python examples/external_pdfly_signing.py pdfly-signing-results
+```
+
+Use a new output directory. The example creates a disposable test CA and signer,
+then signs the same PDF through native `sign`, generated FastAPI (TestClient)
+and stdio MCP. Each `check-sign` interface verifies all three PDFs against the
+test CA. `capture_stdout()` returns the default and verbose verification text.
+Expected failures for a missing signing destination and an unsigned PDF can
+produce server error logs. The source stays unchanged.
+
+The temporary signing archive is removed before verification. Only use local
+test material. Do not expose these handlers as a network signing service or
+install the test CA in a system trust store.
+
 ### pdfly text (unreleased)
 
 ```sh
