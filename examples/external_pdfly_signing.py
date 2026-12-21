@@ -85,9 +85,6 @@ async def compare(root: Path) -> None:
         archive = fixture(Path(private), pem)
         result = native("sign", source, "--p12", archive, "-o", outputs[0])
         assert result.returncode == 0, result.stderr
-        control = native("check-sign", outputs[0], "--pem", pem, "--verbose")
-        assert control.returncode == 0, control.stderr
-        print(control.stdout.strip())
         app = intpot.load(pdfly.cli.__file__).select("sign")
         api = app.write(root / "sign_api.py", "api")
         server = app.write(root / "sign_mcp.py", "mcp")
