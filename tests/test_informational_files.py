@@ -99,6 +99,59 @@ def convert(source: list[str], output: Path = typer.Option(...),
     assert output.read_text() == expected
 
 
+@pytest.mark.parametrize("target", ["api", "mcp"])
+def test_abort_survives_runtime_error_handler(tmp_source, target):
+    from fastapi.testclient import TestClient
+    from fastmcp import Client
+    from fastmcp.client.transports import PythonStdioTransport
+
+    path = tmp_source("""from pathlib import Path
+import typer
+app = typer.Typer()
+@app.command()
+def export(source: str, output: Path):
+    try:
+        if source == "missing":
+            raise typer.Abort()
+        raise RuntimeError("recoverable")
+    except RuntimeError as error:
+        if isinstance(error, typer.Abort):
+            raise
+        output.write_text(str(error))
+""")
+    app = intpot.load(path)
+    output = path.parent / "fallback"
+    missing = dict(source="missing", output=str(output))
+    retry = dict(source="retry", output=str(output))
+    runner = CliRunner()
+    assert runner.invoke(app.app, list(missing.values())).exit_code == 1
+    assert not output.exists()
+    assert runner.invoke(app.app, list(retry.values())).exit_code == 0
+    assert output.read_text() == "recoverable"
+    output.unlink()
+
+    server = app.write(path.parent / f"consumer_{target}.py", target)
+    if target == "api":
+        web = runpy.run_path(str(server))["app"]
+        with TestClient(web, raise_server_exceptions=False) as client:
+            assert client.post("/export", json=missing).status_code == 500
+            assert not output.exists()
+            assert client.post("/export", json=retry).status_code == 200
+            assert output.read_text() == "recoverable"
+        return
+
+    async def run():
+        transport = PythonStdioTransport(server, python_cmd=sys.executable)
+        async with Client(transport) as client:
+            result = await client.call_tool("export", missing, raise_on_error=False)
+            assert result.is_error
+            assert not output.exists()
+            await client.call_tool("export", retry)
+            assert output.read_text() == "recoverable"
+
+    asyncio.run(run())
+
+
 def test_explicit_source_bindings(tmp_source):
     from fastapi.testclient import TestClient
 

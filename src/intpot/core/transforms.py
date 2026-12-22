@@ -464,9 +464,8 @@ class _TyperExitTransformer(ast.NodeTransformer):
             call = node.exc
             assert isinstance(call, ast.Call)
             if isinstance(call.func, ast.Attribute) and call.func.attr == "Abort":
-                call.func = ast.Name(id="RuntimeError", ctx=ast.Load())
-                if not call.args and not call.keywords:
-                    call.args = [ast.Constant(value="CLI command aborted")]
+                # Handlers can distinguish Abort from other RuntimeErrors.
+                # Let the transport report it only if it escapes the command.
                 return node
             success = ast.Return(value=None)
             match call.args, call.keywords:
