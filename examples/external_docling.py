@@ -204,24 +204,25 @@ def run(checkout: Path, output: Path) -> dict[str, Any]:
                 raise RuntimeError(f"Native rejection unexpectedly succeeded: {name}")
             if any(path.is_file() for path in target.rglob("*")):
                 raise RuntimeError(f"Rejected native input left output files: {name}")
-        for target in ("api", "mcp"):
+        policy_blockers = {
+            "api": "Informational API requires the existing object result contract",
+            "mcp": "Unsupported informational wire shape for source",
+        }
+        for target, blocker in policy_blockers.items():
             generated = output / f"converted-{target}.py"
             intpot = executable.with_name(
                 "intpot.exe" if sys.platform == "win32" else "intpot"
             )
+            args = [
+                str(intpot),
+                "to",
+                target,
+                str(source / "cli" / "main.py"),
+                "--tool",
+                "convert",
+            ]
             exit_code = command(
-                f"convert-{target}",
-                [
-                    str(intpot),
-                    "to",
-                    target,
-                    str(source / "cli" / "main.py"),
-                    "--tool",
-                    "convert",
-                    "--output",
-                    str(generated),
-                ],
-                generated,
+                f"convert-{target}", [*args, "--output", str(generated)], generated
             )
             error = (output / f"convert-{target}.stderr").read_text(encoding="utf-8")
             if exit_code == 0 or generated.exists():
@@ -233,6 +234,25 @@ def run(checkout: Path, output: Path) -> dict[str, Any]:
                 for name in ("show_external_plugins", "version", "docling_logo")
             ):
                 raise RuntimeError(f"Unexpected first conversion blocker: {error}")
+            name = f"informational-{target}"
+            generated = output / f"{name}.py"
+            code = command(
+                name,
+                [
+                    *args,
+                    "--callback-policy",
+                    "exclusive-informational",
+                    "--output",
+                    str(generated),
+                ],
+                generated,
+            )
+            error = (output / f"{name}.stderr").read_text(encoding="utf-8")
+            if code != 1 or generated.exists() or blocker not in error:
+                raise RuntimeError(
+                    f"Unexpected {name} conversion result: {code}: {error}"
+                )
+        report["informational_conversion_blockers"] = policy_blockers
         report["first_conversion_blocker"] = (
             "Three CLI parameter callbacks refused before writes; enum collection inspection now succeeds"
         )

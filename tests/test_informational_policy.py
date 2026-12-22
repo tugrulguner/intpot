@@ -70,6 +70,15 @@ def test_qualifies_exit_without_calling(
         "if value:\n    typer = object()\n    raise typer.Exit()",
         "if value:\n    typer.Exit = ValueError\n    raise typer.Exit()",
         "if value:\n    global calls\n    raise Exit()",
+        "if value:\n    @staticmethod\n    def show(): pass\n    raise Exit()",
+        "if value:\n    def show(a=calls.append(1)): pass\n    raise Exit()",
+        "if value:\n    def show(): return 1\n    raise Exit()",
+        "if value:\n    def show(): raise Exit(1)\n    raise Exit()",
+        "if value:\n    def show(*, x=1): pass\n    raise Exit()",
+        "if value:\n    def show(): typer.Exit = ValueError\n    raise typer.Exit()",
+        "if value:\n    def Exit(): pass\n    raise Exit()",
+        "if value:\n    async def show(): pass\n    raise Exit()",
+        "if value:\n    def show():\n        def sub(): pass\n    raise Exit()",
     ],
 )
 def test_rejects_nonconforming_body(tmp_path, body, eager_callback_annotations):

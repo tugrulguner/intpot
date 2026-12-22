@@ -126,7 +126,9 @@ MARKER = """
 def version_callback(value: bool):
     if value:
         Path(MARKER).write_text("version")
-        print("VERSION")
+        def display(label: str):
+            print(label)
+        display("VERSION")
         raise typer.Exit()
 def logo_callback(value: bool):
     if value:
