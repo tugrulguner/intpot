@@ -1,0 +1,132 @@
+import asyncio
+import os
+import runpy
+import sys
+
+import pytest
+from typer.testing import CliRunner
+
+import intpot
+from intpot.core.callbacks import UnsupportedCLIParameterCallbackError
+
+
+@pytest.mark.parametrize("target", ["api", "mcp"])
+def test_information_or_file(
+    tmp_source, monkeypatch, target, eager_callback_annotations
+):
+    path = tmp_source("""from pathlib import Path
+from typing import Optional
+import typer
+app = typer.Typer()
+def info(value: bool):
+    if value:
+        print("VERSION")
+        raise typer.Exit()
+@app.command()
+def convert(source: list[str], output: Path = typer.Option(...),
+            tags: Optional[list[str]] = typer.Option(None),
+            extra: Optional[Path] = typer.Option(None),
+            base: Path = typer.Option("local"),
+            version: bool = typer.Option(False, callback=info, is_eager=True)):
+    assert version is None
+    assert base.name == "local"
+    if source == ["missing"]:
+        raise typer.Abort()
+    output.write_text("|".join(source + (tags or []) + ([extra.name] if extra else [])))
+""")
+    (path.parent / "__init__.py").write_text("")
+    monkeypatch.setenv("PYTHONPATH", str(path.parent.parent))
+    app = intpot.load(path)
+    output = path.parent / "result"
+    args = ["b", "a", "b", "--output", str(output), "--tags", "c", "--extra", "d"]
+    native = CliRunner().invoke(app.app, args)
+    assert native.exit_code == 0, native.output
+    expected = output.read_text()
+    assert expected == "b|a|b|c|d"
+    output.unlink()
+    aborted = CliRunner().invoke(app.app, ["missing", "--output", str(output)])
+    assert aborted.exit_code == 1
+    dest = path.parent / f"consumer_{target}.py"
+    with pytest.raises(UnsupportedCLIParameterCallbackError):
+        app.write(dest, target)
+    assert not dest.exists()
+    app.write(dest, target, callback_policy="exclusive-informational")
+    ordinary = dict(source=["b", "a", "b"], output=str(output), tags=["c"], extra="d")
+    info = dict(version=True, source=[], output=str(output))
+    invalid = dict(source=[], output=str(output))
+    missing = dict(source=["missing"], output=str(output))
+    if target == "api":
+        from fastapi.testclient import TestClient
+
+        web = runpy.run_path(str(dest))["app"]
+        with TestClient(web, raise_server_exceptions=False) as client:
+            assert client.post("/convert", json=invalid).status_code == 422
+            assert client.post("/convert", json=missing).status_code == 500
+            assert client.post("/convert", json=info).json() == {"result": "VERSION\n"}
+            assert not output.exists()
+            result = client.post("/convert", json=ordinary)
+            assert result.status_code == 200 and result.json() is None
+    else:
+        from fastmcp import Client
+        from fastmcp.client.transports import PythonStdioTransport
+
+        async def run():
+            from mcp.shared import exceptions as sdk_errors
+
+            sdk_error = getattr(sdk_errors, "MCPError", None) or sdk_errors.McpError
+            transport = PythonStdioTransport(
+                dest, python_cmd=sys.executable, env=dict(os.environ)
+            )
+            async with Client(transport) as client:
+                try:
+                    rejected = await client.call_tool(
+                        "convert", invalid, raise_on_error=False
+                    )
+                except sdk_error as error:
+                    assert getattr(error, "error", error).code == -32602
+                else:
+                    assert rejected.is_error
+                failure = await client.call_tool(
+                    "convert", missing, raise_on_error=False
+                )
+                assert failure.is_error
+                result = await client.call_tool("convert", info)
+                assert result.content[0].text == "VERSION\n"
+                assert not output.exists()
+                await client.call_tool("convert", ordinary)
+
+        asyncio.run(run())
+    assert output.read_text() == expected
+
+
+def test_explicit_source_bindings(tmp_source):
+    from fastapi.testclient import TestClient
+
+    from intpot.converter import MissingBindingError
+
+    path = tmp_source("""import typer
+app = typer.Typer()
+prefixes = list(['original'])
+@app.command()
+def render(text: str):
+    typer.echo(prefixes[0] + text)
+""")
+    (path.parent / "__init__.py").write_text("")
+    app = intpot.load(path)
+    module = sys.modules[app.app.registered_commands[0].callback.__module__]
+    with pytest.raises(MissingBindingError):
+        app.to_api()
+    adapted = app.with_source_bindings(module, "prefixes")
+    for name in ("typer", "missing", "prefixes; pass", "app"):
+        with pytest.raises(ValueError):
+            app.with_source_bindings(module, name)
+    with pytest.raises(ValueError):
+        app.with_source_bindings(intpot, "prefixes")
+    with pytest.raises(MissingBindingError):
+        app.to_mcp()
+    api = adapted.write(path.parent / "generated.py", "api")
+    with TestClient(runpy.run_path(str(api))["app"]) as client:
+        assert client.post("/render", json="!").json() == {"result": "original!"}
+    path.write_text(path.read_text() + "\n# changed\n")
+    with pytest.raises(ValueError):
+        app.with_source_bindings(module, "prefixes")

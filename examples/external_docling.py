@@ -1,19 +1,24 @@
-"""Reproduce the pinned Docling native workflow and Intpot's current refusal.
+"""Compare pinned Docling file exports with opt-in HTTP and MCP conversion.
 
-This is a blocked-conversion experiment, not a working HTTP/MCP example.
+Use only trusted local inputs and an isolated working directory.
 See external-applications/docling.md for setup and evidence boundaries.
 """
 
 from __future__ import annotations
 
 import argparse
+import asyncio
 import hashlib
 import importlib.metadata
 import importlib.util
 import json
 import os
+import runpy
+import socket
 import subprocess
 import sys
+import threading
+import time
 from pathlib import Path
 from typing import Any
 
@@ -28,6 +33,21 @@ HTML = """<!doctype html>
 <p><a href="#details">Local details</a></p><h2 id="details">Details</h2>
 <p>This input has no external images, stylesheets or scripts.</p></body></html>
 """
+
+
+BINDINGS = (
+    "HtmlImageFetchMode",
+    "_expand_from_formats",
+    "_is_office_lock_file",
+    "_iter_input_paths_from_directory",
+    "_log",
+    "_require_local_model_stack",
+    "_resolve_asr_options",
+    "chart_extraction_preset_ids",
+    "err_console",
+    "export_documents",
+    "vlm_preset_ids",
+)
 
 
 def snapshot(directory: Path) -> dict[str, Any]:
@@ -204,10 +224,7 @@ def run(checkout: Path, output: Path) -> dict[str, Any]:
                 raise RuntimeError(f"Native rejection unexpectedly succeeded: {name}")
             if any(path.is_file() for path in target.rglob("*")):
                 raise RuntimeError(f"Rejected native input left output files: {name}")
-        policy_blockers = {
-            "api": "Informational API requires the existing object result contract",
-            "mcp": "Unsupported informational wire shape for source",
-        }
+        policy_blockers = dict.fromkeys(("api", "mcp"), "missing bindings")
         for target, blocker in policy_blockers.items():
             generated = output / f"converted-{target}.py"
             intpot = executable.with_name(
@@ -257,11 +274,116 @@ def run(checkout: Path, output: Path) -> dict[str, Any]:
             "Three CLI parameter callbacks refused before writes; enum collection inspection now succeeds"
         )
         report["expected_refusal_verified"] = True
+        os.environ.update(HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1")
+        verify_consumers(output, report)
+        report["generated_consumers_verified"] = True
         return report
     finally:
         (output / "report.json").write_text(
             json.dumps(report, indent=2), encoding="utf-8"
         )
+
+
+def verify_consumers(output: Path, report: dict[str, Any]) -> None:
+    import httpx
+    import uvicorn
+    from fastmcp import Client
+    from fastmcp.client.transports import PythonStdioTransport
+
+    import intpot
+
+    module = importlib.import_module("docling.cli.main")
+    policy = "exclusive-informational"
+    selected = intpot.load(module.__file__).select("convert")
+    bound = selected.with_source_bindings(module, *BINDINGS, callback_policy=policy)
+    api = bound.write(output / "doc_api.py", "api", callback_policy=policy)
+    mcp = bound.write(output / "doc_mcp.py", "mcp", callback_policy=policy)
+    report["source_bindings"] = BINDINGS
+    report["consumers"] = []
+
+    def cases(target: str):
+        for name, formats in (
+            ("default", []),
+            ("overwrite-explicit-md", ["md"]),
+            ("md-json", ["md", "json"]),
+            ("json-md", ["json", "md"]),
+            ("duplicate-md", ["md", "md"]),
+            ("missing", []),
+            ("invalid-format", ["md", "not-a-format"]),
+        ):
+            dest = output / f"{target}-{name}"
+            control = output / f"native-{name}"
+            if name in ("default", "overwrite-explicit-md"):
+                control = output / "native"
+            if name == "overwrite-explicit-md":
+                dest.mkdir()
+                (dest / "case.md").write_text("SENTINEL")
+            path = output / ("missing.html" if name == "missing" else "case.html")
+            request: dict[str, Any] = {"source": [str(path)], "output": str(dest)}
+            request["from" if target == "api" else "from_formats"] = ["html"]
+            if formats:
+                request["to" if target == "api" else "to_formats"] = formats
+            yield name, request
+            effects = snapshot(dest)
+            report["consumers"].append(dict(target=target, case=name, effects=effects))
+            if effects != snapshot(control):
+                raise RuntimeError(f"{target} effects differ from native: {name}")
+
+    config = uvicorn.Config(runpy.run_path(str(api))["app"], log_level="critical")
+    server = uvicorn.Server(config)
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+        worker = threading.Thread(target=server.run, kwargs={"sockets": [sock]})
+        worker.start()
+        try:
+            deadline = time.monotonic() + 30
+            while not server.started:
+                if not worker.is_alive() or time.monotonic() > deadline:
+                    raise RuntimeError("HTTP server did not start")
+                time.sleep(0.05)
+            for name, request in cases("api"):
+                response = httpx.post(
+                    f"http://127.0.0.1:{port}/convert", json=request, timeout=180
+                )
+                expected = {"missing": 500, "invalid-format": 422}.get(name, 200)
+                if response.status_code != expected or (
+                    expected == 200 and response.json() is not None
+                ):
+                    raise RuntimeError(f"HTTP {name}: {response.status_code}")
+        finally:
+            server.should_exit = True
+            worker.join(timeout=30)
+            if worker.is_alive():
+                raise RuntimeError("HTTP server did not stop")
+
+    async def verify_mcp() -> None:
+        from mcp.shared import exceptions as sdk_errors
+
+        sdk_error = getattr(sdk_errors, "MCPError", None) or sdk_errors.McpError
+        transport = PythonStdioTransport(
+            mcp, python_cmd=sys.executable, env=dict(os.environ)
+        )
+        async with Client(transport, timeout=180) as client:
+            for name, request in cases("mcp"):
+                try:
+                    result = await client.call_tool(
+                        "convert", request, raise_on_error=False
+                    )
+                except sdk_error as error:
+                    # New SDKs reject schema errors before invoking the tool.
+                    if (
+                        name != "invalid-format"
+                        or getattr(error, "error", error).code != -32602
+                    ):
+                        raise
+                    continue
+                if result.is_error != (name in ("missing", "invalid-format")):
+                    raise RuntimeError(
+                        f"Unexpected MCP result: {name}: {result.content}"
+                    )
+
+    asyncio.run(verify_mcp())
 
 
 if __name__ == "__main__":

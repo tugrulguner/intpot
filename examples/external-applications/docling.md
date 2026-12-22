@@ -1,10 +1,10 @@
-# Docling: native file-producing workflow, conversion currently blocked
+# Docling: compare local HTML exports across CLI, HTTP and MCP
 
 This experiment uses the unchanged [Docling](https://github.com/docling-project/docling)
 application at commit `07154cdc82500058ad9377bac92beed3de820458` (MIT;
-`docling-slim` 2.145.0). It establishes a real local HTML-to-Markdown baseline and
-records Intpot's first conversion blocker. **It does not demonstrate a working
-Docling HTTP or MCP conversion.**
+`docling-slim` 2.145.0). It compares native Markdown and JSON files with those
+written by generated consumers of the selected `convert` command. This requires
+two explicit Python adaptations in unreleased Intpot, not a full app conversion.
 
 ## Run the experiment
 
@@ -27,9 +27,10 @@ checkout and all installed `docling/**/*.py` source bytes, writes explicitly syn
 HTML containing Unicode text, a list, a table and a local link, and invokes the actual
 installed `docling` and `intpot` console executables. It retains literal commands,
 stdout/stderr, exit codes, destination snapshots, output files and a JSON report.
-The experiment exits successfully only when its native controls and the documented
-conversion refusal are reproduced. That exit code is **not** conversion success;
-`generated_consumers_verified` and `full_application_conversion_verified` remain false.
+The driver checks default refusals, then runs loopback HTTP and stdio MCP against
+the native cases below. `generated_consumers_verified` requires matching file
+hashes and destination inventories as well as successful responses or expected
+errors. `full_application_conversion_verified` stays false.
 
 The official `standard` extra is intentional. An initial installation using only
 `[cli,format-html]` installed successfully but its CLI refused local conversion because
@@ -80,10 +81,29 @@ Both return exit 1 with callback refusal identifying `convert.show_external_plug
 The driver also repeats both commands with `--callback-policy exclusive-informational`
 and separate destinations. On Python 3.11, all three callbacks now pass the opt-in
 source checks, including the local table printer inside the plugin callback.
-Neither target writes a file. `informational_conversion_blockers` records why:
+Neither CLI attempt writes a file: both still report missing bindings. The Python
+driver explicitly imports the 11 names listed in `BINDINGS` from the installed
+command module, including `export_documents` and `_log`:
 
-- HTTP expects an object result for the ordinary route; `convert` lacks that contract.
-- MCP cannot describe the `source` string list on its informational branch.
+```python
+import docling.cli.main as module
+import intpot
+from external_docling import BINDINGS  # run from examples/
+
+policy = "exclusive-informational"
+selected = intpot.load(module.__file__).select("convert")
+bound = selected.with_source_bindings(module, *BINDINGS, callback_policy=policy)
+bound.write("doc_api.py", "api", callback_policy=policy)
+bound.write("doc_mcp.py", "mcp", callback_policy=policy)
+```
+
+Keep the same trusted package installed: importing it executes package code and
+does not freeze process state. The policy on `with_source_bindings` only selects
+the assessment; generation needs its own opt-in. For `/convert`, send `source`
+as a path array, `from` as `["html"]`, `to` as `["md", "json"]` and `output`
+as a server-local directory. MCP uses `from_formats` and `to_formats` instead.
+Read the files, not the silent command's HTTP null or MCP text. Use isolated,
+trusted inputs only: neither transport authorizes paths or prevents overwrites.
 
 Qualification does not run or certify arbitrary callback code. In a separate
 Python 3.11.12 check, native `docling convert --version` and `--logo` matched
@@ -107,7 +127,7 @@ collections, enum choices, and three eager callback parameters (`show_external_p
 this command. No parameters were removed, callbacks disabled, helper wrappers substituted,
 or upstream files edited to manufacture a successful result.
 
-## Next capability investigation
+## Scope of enum support
 
 The first unreleased slice implements ordinary importable scalar string-enum parameters
 and defaults with detached immutable schema data, normal source-package type imports,
@@ -127,9 +147,8 @@ Unimportable/custom/non-string enums, member aliases, case-insensitive choices,
 required/positional/nested enum collections, nullable elements and prompt-backed
 enum options remain refused. Native prompt-backed omission may abort without file
 effects, so it must not silently become an ordinary None default in HTTP/MCP.
-Docling callback/lifecycle semantics are still a separate barrier. Generated HTTP and
-stdio MCP file-effect comparisons for the actual Docling command remain acceptance
-gates, not completed results in this experiment.
+These local HTML cases do not qualify plugin execution, model downloads,
+other document formats, group lifecycle or concurrent conversions.
 
 The server-side path contract is also distinct from a file-upload/download API and from
 safe public filesystem access. This experiment makes neither promise.

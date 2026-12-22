@@ -268,12 +268,11 @@ selections and invalid-element rejection before files. This is not Docling conve
 
 ## Existing third-party applications
 
-[The Docling experiment](external-applications/docling.md) establishes a pinned,
-unchanged local HTML-to-Markdown baseline, including overwrite and rejection effects,
-and records the first Intpot conversion blocker. Run `external_docling.py` with its
-separately installed official dependencies. Native success is verified; generated
-Docling HTTP/MCP consumers are not yet verified. This is a blocked-conversion case,
-not another successful application claim.
+[The Docling experiment](external-applications/docling.md) compares native HTML
+exports with generated loopback HTTP and stdio MCP: Markdown, JSON, overwrite
+and rejection effects. Run `external_docling.py` with the pinned package installed.
+The selected command requires explicit source imports and informational callback
+handling (unreleased); unadapted conversion still refuses.
 
 [The trkit case study](external-applications/trkit.md) compares a packaged Turkish
 slug command through its original CLI, generated HTTP and real MCP stdio server.

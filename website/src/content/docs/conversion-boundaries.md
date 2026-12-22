@@ -146,12 +146,12 @@ mean Docling conversion works. These are server-local native values, not upload 
 features.
 
 The [Docling experiment](https://github.com/tugrulguner/intpot/blob/main/examples/external-applications/docling.md)
-verifies native HTML-to-Markdown file creation and overwriting, while Intpot still
-inspects its enum collections but refuses the selected command's three parameter
-callbacks by default. In unreleased source, `exclusive-informational` accepts
-plain local helpers directly in the active callback branch. On Python 3.11 the
-pinned command then reaches separate HTTP result and MCP input restrictions.
-Neither target generates a working Docling server yet.
+compares native HTML exports with generated HTTP and MCP file effects. Unreleased
+Python source requires both `exclusive-informational` and `with_source_bindings`
+for the selected command. The latter imports only explicitly named body globals
+missing on both targets from the trusted original package. Keep it installed;
+imports execute package code. CLI conversion still refuses missing bindings.
+These server-local paths do not provide uploads, access control or isolation.
 
 ## Explicit tool selection (v0.17.0+)
 

@@ -360,9 +360,9 @@ generating HTTP or MCP. The [pdfly text example](examples/README.md#pdfly-text-u
 compares the returned strings with native output. Use only for trusted helpers:
 all printed text is returned, including any diagnostics printed to stdout.
 
-The [Docling experiment](examples/external-applications/docling.md) records real native
-HTML-to-Markdown file effects and remaining conversion barriers; it does **not** claim
-working Docling HTTP/MCP conversion.
+The [Docling experiment](examples/external-applications/docling.md) compares native
+HTML-to-Markdown and JSON exports with generated HTTP and MCP. The selected command
+requires explicit source imports and informational callback handling (unreleased).
 
 The [trkit case study](examples/external-applications/trkit.md) converts a
 packaged Turkish slug command with real text inputs and default/custom separators.

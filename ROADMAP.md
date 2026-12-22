@@ -344,8 +344,8 @@ live-versus-ejected parity remain separate executable test families.
 
 - [x] Preserve ordinary importable scalar CLI string-enum choices/defaults through
       immutable metadata, generated type imports, and native validation since v0.17.0.
-      Controlled file-producing consumers are qualified; the Docling campaign has a
-      native baseline and now inspects enum lists, but does not translate callbacks.
+      The Docling experiment compares selected local HTML exports across CLI, HTTP
+      and MCP with explicit package imports and informational callback handling.
       This is not general enum/model or full-application conversion.
 
 

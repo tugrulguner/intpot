@@ -5,6 +5,8 @@ from __future__ import annotations
 import ast
 import builtins
 import functools
+import sys
+import types
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -721,6 +723,72 @@ class IntpotApp:
         selected = IntpotApp(self.source_type, self.app, self.source_path)
         selected.__dict__["schema"] = schema
         return selected
+
+    def with_source_bindings(
+        self,
+        module: types.ModuleType,
+        *names: str,
+        callback_policy: str | None = None,
+    ) -> IntpotApp:
+        """Import explicitly named missing globals from one trusted CLI package.
+
+        The policy is used for assessment only. Generation still requires its
+        own opt-in. Imports run the installed package, not a copy of its state.
+        """
+        from intpot.core.informational_callbacks import _identifier
+        from intpot.core.provenance import callable_source_metadata
+
+        snapshot = self.schema
+        if snapshot.source_type != SourceType.CLI or len(snapshot.tools) != 1:
+            raise ValueError("Select one CLI command for source bindings")
+        tool = snapshot.tools[0]
+        if type(module) is not types.ModuleType or tool.source_location is None:
+            raise ValueError("Expected a verified command module")
+        namespace = vars(module)
+        owner = namespace.get("__name__")
+        if (
+            type(owner) is not str
+            or "." not in owner
+            or not all(_identifier(part) for part in owner.split("."))
+            or sys.modules.get(owner) is not module
+            or not namespace.get("__package__")
+            or Path(namespace.get("__file__") or "").resolve()
+            != Path(tool.source_location[0])
+        ):
+            raise ValueError("Expected the loaded source package module")
+        for command in self.app.registered_commands:
+            fn = command.callback
+            if type(fn) is not types.FunctionType or fn.__globals__ is not namespace:
+                continue
+            metadata = callable_source_metadata(fn)
+            if (
+                metadata["source_location"] == tool.source_location
+                and metadata["source_digest"] == tool.source_digest
+            ):
+                break
+        else:
+            raise ValueError("Cannot verify the original command source")
+        if not names or not all(
+            _identifier(name) and name in namespace for name in names
+        ):
+            raise ValueError("Expected named exports from the command module")
+        # Do not let an import replace a working binding on either target.
+        missing = {
+            item["target"]: set(item["names"])
+            for item in self.assess(callback_policy=callback_policy)["diagnostics"]
+            if item["code"] == "missing_binding"
+        }
+        if len(set(names)) != len(names) or not set(names) <= (
+            missing.get("api", set())
+            & missing.get("mcp", set())
+            & _body_global_names(tool)
+        ):
+            raise ValueError("Expected distinct CLI globals missing on both targets")
+        imports = tuple(f"from {owner} import {name}" for name in names)
+        bound = replace(tool, source_imports=tool.source_imports + imports)
+        adapted = IntpotApp(self.source_type, self.app, self.source_path)
+        adapted.__dict__["schema"] = replace(snapshot, tools=(bound,))
+        return adapted
 
     def capture_stdout(self) -> IntpotApp:
         """Opt into isolated text output for forwarded CLI helper calls."""
