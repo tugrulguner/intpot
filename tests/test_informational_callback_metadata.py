@@ -154,6 +154,59 @@ def test_capture_is_detached_and_never_calls_callback(
     assert hits == [True]
 
 
+def test_cached_helper_after_native_exit(tmp_source, eager_callback_annotations):
+    import types
+
+    from typer.testing import CliRunner
+
+    from intpot.core.callbacks import UnsupportedCLIParameterCallbackError
+
+    path = tmp_source("""from __future__ import annotations
+import typer
+app = typer.Typer()
+def info(value: bool):
+    if value:
+        def show():
+            print("VERSION")
+        show()
+        raise typer.Exit()
+@app.command()
+def run(name: str, version: bool = typer.Option(False, callback=info, is_eager=True)):
+    typer.echo(name)
+""")
+    (path.parent / "__init__.py").write_text("")
+    loaded = intpot.load(path)
+    policy = "exclusive-informational"
+    loaded.to_api(callback_policy=policy)
+    spec = loaded.schema.tools[0].parameters[1].informational_callback
+    assert spec is not None
+    callback = spec.resolve()
+    code = callback.__code__
+    result = CliRunner().invoke(loaded.app, ["--version"])
+    assert result.exit_code == 0 and "VERSION" in result.output
+    # Keep the nested code alive even if the runner releases its traceback.
+    helper = next(c for c in code.co_consts if isinstance(c, types.CodeType))
+    assert callback.__code__ is code
+    for target in ("api", "mcp"):
+        dest = path.parent / f"generated_{target}.py"
+        loaded.write(dest, target, callback_policy=policy)
+        assert dest.is_file()
+
+    changed = helper.replace(
+        co_consts=tuple("OTHER" if c == "VERSION" else c for c in helper.co_consts)
+    )
+    callback.__code__ = code.replace(
+        co_consts=tuple(changed if c is helper else c for c in code.co_consts)
+    )
+    with pytest.raises(TypeError, match="code changed"):
+        spec.resolve()
+    for target in ("api", "mcp"):
+        refused = path.parent / "refused" / f"{target}.py"
+        with pytest.raises(UnsupportedCLIParameterCallbackError):
+            loaded.write(refused, target, callback_policy=policy)
+        assert not refused.parent.exists()
+
+
 @pytest.mark.parametrize("change", ["rebind", "code"])
 def test_captured_identity_detects_callback_change(
     tmp_source, change, eager_callback_annotations

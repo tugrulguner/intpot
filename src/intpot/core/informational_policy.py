@@ -118,6 +118,20 @@ def qualify_informational_callback(spec: InformationalCallbackSpec) -> str:
             or branch.orelse
         ):
             raise TypeError("Unsupported callback condition")
+        # Permit plain helpers directly in the active branch. Keep walking their
+        # bodies so existing control-flow and mutation guards still apply.
+        for helper in ast.walk(branch):
+            if not isinstance(helper, ast.FunctionDef):
+                continue
+            if (
+                helper not in branch.body
+                or helper.decorator_list
+                or helper.args.defaults
+                or any(default is not None for default in helper.args.kw_defaults)
+                or getattr(helper, "type_params", ())
+                or any(isinstance(node, ast.Raise) for node in ast.walk(helper))
+            ):
+                raise TypeError("Unsupported informational helper")
         if any(
             isinstance(
                 n,
@@ -128,7 +142,6 @@ def qualify_informational_callback(spec: InformationalCallbackSpec) -> str:
                     ast.Await,
                     ast.Global,
                     ast.Nonlocal,
-                    ast.FunctionDef,
                     ast.AsyncFunctionDef,
                     ast.ClassDef,
                 ),

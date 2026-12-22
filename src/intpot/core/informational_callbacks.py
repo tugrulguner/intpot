@@ -198,7 +198,9 @@ def capture_informational_callback(callback: Any) -> InformationalCallbackSpec |
     ):
         return None
     try:
-        digest = hashlib.sha256(marshal.dumps(callback.__code__)).hexdigest()
+        # Format 2 serializes nested code by value. Newer formats can emit
+        # reference markers when a native call still holds a helper alive.
+        digest = hashlib.sha256(marshal.dumps(callback.__code__, 2)).hexdigest()
         result = InformationalCallbackSpec(
             callback.__module__, callback.__name__, digest
         )

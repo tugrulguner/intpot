@@ -429,6 +429,9 @@ in a bounded fresh subprocess with the original package installed; shared mutabl
 server-state equivalence and sandboxing are not promised. Inactive callbacks supply
 None to the business body. Dynamic activation through environment/default maps and
 unqualified callback shapes remain refused. Other conversion guards still apply.
+Unreleased: the active branch can define a plain synchronous helper directly,
+without decorators or defaults. Its body remains subject to the callback guards;
+explicit returns, raises and deeper definitions in the helper are refused.
 The same programmatic policy is available on `assess()`, `project()` and `write()`;
 projected `ApplicationSchema.callback_policy` carries it into direct API/MCP generation.
 Legacy `to_tools()` lists cannot carry that application policy and restore callback

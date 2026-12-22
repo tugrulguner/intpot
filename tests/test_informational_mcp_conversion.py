@@ -40,7 +40,9 @@ class Mode(StrEnum):
 
 def version_callback(value: bool):
     if value:
-        print("VERSION")
+        def display(label: str):
+            print(label)
+        display("VERSION")
         raise typer.Exit()
 
 def logo_callback(value: bool):

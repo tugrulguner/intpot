@@ -77,9 +77,20 @@ intpot to mcp /path/to/docling/docling/cli/main.py \
 
 Both return exit 1 with callback refusal identifying `convert.show_external_plugins`,
 `convert.version` and `convert.docling_logo`. No requested generated file is created.
-Enum collection inspection now succeeds; callback translation remains a separate,
-non-bypassable boundary before generated-consumer execution. This is not a failure
-of Docling's native converter.
+The driver also repeats both commands with `--callback-policy exclusive-informational`
+and separate destinations. On Python 3.11, all three callbacks now pass the opt-in
+source checks, including the local table printer inside the plugin callback.
+Neither target writes a file. `informational_conversion_blockers` records why:
+
+- HTTP expects an object result for the ordinary route; `convert` lacks that contract.
+- MCP cannot describe the `source` string list on its informational branch.
+
+Qualification does not run or certify arbitrary callback code. In a separate
+Python 3.11.12 check, native `docling convert --version` and `--logo` matched
+the callback worker's stdout. Both native `--show-external-plugins` and the
+worker raised `NameError` for `BaseFactory` in the local helper annotation.
+The driver does not load external plugins to test this. These worker checks
+are not requests to generated Docling servers.
 
 At baseline `f167cd4`, the first actual failure was instead Intpot's unconditional
 rejection of enum defaults during canonical schema construction. The unreleased string-enum

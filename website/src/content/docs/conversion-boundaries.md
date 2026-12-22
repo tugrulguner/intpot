@@ -142,14 +142,16 @@ workflow; its binary stdout mode is incompatible with stdio MCP.
 Required repeatable options, other optional positional/nested collections, nullable elements,
 and context/environment/prompt/parser/factory-dependent forms refuse before writes.
 There is no unsupported-collection marker or specialized exception. This does not
-mean Docling conversion works: its callbacks remain a
-separate blocker. These are server-local native values, not upload or filesystem-safety
+mean Docling conversion works. These are server-local native values, not upload or filesystem-safety
 features.
 
 The [Docling experiment](https://github.com/tugrulguner/intpot/blob/main/examples/external-applications/docling.md)
 verifies native HTML-to-Markdown file creation and overwriting, while Intpot still
 inspects its enum collections but refuses the selected command's three parameter
-callbacks. Callback/lifecycle semantics remain unresolved. Native Docling success is not a converted HTTP/MCP success.
+callbacks by default. In unreleased source, `exclusive-informational` accepts
+plain local helpers directly in the active callback branch. On Python 3.11 the
+pinned command then reaches separate HTTP result and MCP input restrictions.
+Neither target generates a working Docling server yet.
 
 ## Explicit tool selection (v0.17.0+)
 
