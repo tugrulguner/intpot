@@ -218,8 +218,14 @@ Unreleased: `list[str] | None = typer.Argument(None)` is supported as an optiona
 positional string list with no minimum. Omission follows native Typer behavior.
 Other positional list defaults, nested collections, nullable elements, and
 context/environment/prompt/parser/factory-dependent forms refuse before writes.
-Required repeatable options also refuse before writes. This subset does not
-qualify Docling conversion.
+Required repeatable options also refuse before writes.
+
+For one trusted CLI command, unreleased `app.with_source_bindings(module, *names)`
+returns a new view importing explicit body globals missing on both HTTP and MCP
+from the loaded command package. Keep it installed; imports run package code,
+not a snapshot. Pass `callback_policy="exclusive-informational"` separately
+for assessment and generation when needed. See `examples/external_docling.py`
+for selected local HTML exports, not full Docling conversion or filesystem safety.
 
 **The type field is `type_annotation`, not `annotation`.** `default` is a private sentinel
 when the parameter is required — check `param.required` rather than comparing against

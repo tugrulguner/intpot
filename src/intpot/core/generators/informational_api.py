@@ -6,9 +6,10 @@ import ast
 import copy
 from dataclasses import replace
 
+from intpot.core.generators._render import _PATH_ANNOTATIONS, _plain_string_collection
 from intpot.core.generators.api import APIGenerator
 from intpot.core.informational_policy import qualify_informational_callback
-from intpot.core.models import ApplicationSchema
+from intpot.core.models import ApplicationSchema, ParameterSchema
 
 # This runs in a request-owned child, not the shared HTTP process. No intpot import.
 _WORKER = """import contextlib, hashlib, importlib, io, json, pathlib, sys, tokenize, types
@@ -63,6 +64,20 @@ def _occupied(tree: ast.Module) -> set[str]:
     return names
 
 
+def _inactive_input(parameter: ParameterSchema, b: str, t: str) -> str:
+    """Wire shape only: eager flags exit before ordinary input conversion."""
+    if parameter.string_enum is not None:
+        return f"{b}.list[{b}.str]" if parameter.string_enum.many else f"{b}.str"
+    kind = parameter.type_annotation
+    if _plain_string_collection(parameter) or kind == "list[pathlib.Path]":
+        return f"{b}.list[{b}.str]"
+    if kind in _PATH_ANNOTATIONS:
+        return f"{b}.str"
+    if kind in ("str", "int", "float", "bool"):
+        return f"{t}.Union[{b}.{kind}, {b}.str]"
+    raise TypeError(f"Unsupported informational wire shape for {parameter.name}")
+
+
 def _default_field(default: ast.expr, pydantic: str, alias: str) -> str:
     """Retain defaults/bounds from the existing framework-owned API wrapper."""
     if not isinstance(default, ast.Call):
@@ -73,7 +88,7 @@ def _default_field(default: ast.expr, pydantic: str, alias: str) -> str:
     keywords = [
         ast.keyword(arg=k.arg, value=copy.deepcopy(k.value))
         for k in default.keywords
-        if k.arg in ("description", "ge", "le")
+        if k.arg in ("description", "ge", "le", "min_length")
     ]
     keywords.append(ast.keyword(arg="alias", value=ast.Constant(value=alias)))
     call = ast.Call(
@@ -169,7 +184,11 @@ def {invoke_name}(packet):
         if len(matches) != 1 or isinstance(matches[0], ast.AsyncFunctionDef):
             raise TypeError("Unsupported generated informational route")
         endpoint = matches[0]
-        if not isinstance(endpoint.returns, ast.Name) or endpoint.returns.id != "dict":
+        result_type = f"{b}.dict"
+        returns = endpoint.returns
+        if isinstance(returns, ast.Constant) and returns.value is None:
+            result_type = f"{t}.Optional[{b}.dict]"
+        elif not isinstance(returns, ast.Name) or returns.id != "dict":
             raise TypeError(
                 "Informational API requires the existing object result contract"
             )
@@ -256,20 +275,7 @@ class {base}({p}.BaseModel):
                     )
                     default = "None" if parameter.default is None else "False"
                 else:
-                    if parameter.string_enum is not None:
-                        annotation = (
-                            f"{b}.list[{b}.str]"
-                            if parameter.string_enum.many
-                            else f"{b}.str"
-                        )
-                    elif parameter.type_annotation in ("str", "int", "float", "bool"):
-                        annotation = (
-                            f"{t}.Union[{b}.{parameter.type_annotation}, {b}.str]"
-                        )
-                    else:
-                        raise TypeError(
-                            f"Unsupported informational wire shape for {parameter.name}"
-                        )
+                    annotation = _inactive_input(parameter, b, t)
                     default = "None"
                 info_fields.append(
                     f"{internal!r}: ({annotation}, {p}.Field({default}, alias={wire!r}))"
@@ -293,7 +299,7 @@ class {base}({p}.BaseModel):
             for parameter, internal in zip(tool.parameters, internals, strict=True)
         )
         wrapper = f"""
-def {original_name}({request_name}: {t}.Union[{", ".join(models)}]) -> {b}.dict:
+def {original_name}({request_name}: {t}.Union[{", ".join(models)}]) -> {result_type}:
     for field, packet in {packet_name}.items():
         if {b}.getattr({request_name}, field) is True:
             return {invoke_name}(packet)

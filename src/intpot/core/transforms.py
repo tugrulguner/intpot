@@ -463,6 +463,10 @@ class _TyperExitTransformer(ast.NodeTransformer):
         if node.exc and self._is_typer_exit(node.exc):
             call = node.exc
             assert isinstance(call, ast.Call)
+            if isinstance(call.func, ast.Attribute) and call.func.attr == "Abort":
+                # Handlers can distinguish Abort from other RuntimeErrors.
+                # Let the transport report it only if it escapes the command.
+                return node
             success = ast.Return(value=None)
             match call.args, call.keywords:
                 case [], []:

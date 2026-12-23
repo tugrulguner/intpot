@@ -5,7 +5,7 @@ from __future__ import annotations
 import ast
 from dataclasses import replace
 
-from intpot.core.generators.informational_api import _WORKER, _occupied
+from intpot.core.generators.informational_api import _WORKER, _inactive_input, _occupied
 from intpot.core.generators.mcp import MCPGenerator
 from intpot.core.informational_policy import qualify_informational_callback
 from intpot.core.models import ApplicationSchema
@@ -182,15 +182,15 @@ class {base}({p}.BaseModel):
                 ast.unparse(field.annotation) if field.annotation else f"{b}.str"
             )
             keywords = ""
-            if isinstance(default, ast.Call):
-                # Only framework-owned Field calls encode wrapper defaults/bounds.
+            # A Path constructor is the default itself, not a Field wrapper.
+            if isinstance(default, ast.Call) and isinstance(default.func, ast.Name):
                 value = (
                     default.args[0] if default.args else ast.Constant(value=Ellipsis)
                 )
                 keywords = "".join(
                     f", {keyword.arg}={ast.unparse(keyword.value)}"
                     for keyword in default.keywords
-                    if keyword.arg in ("ge", "le", "description")
+                    if keyword.arg in ("ge", "le", "description", "min_length")
                 )
             else:
                 value = default
@@ -232,20 +232,7 @@ class {base}({p}.BaseModel):
                     )
                     default = "None" if parameter.default is None else "False"
                 else:
-                    if parameter.string_enum is not None:
-                        annotation = (
-                            f"{b}.list[{b}.str]"
-                            if parameter.string_enum.many
-                            else f"{b}.str"
-                        )
-                    elif parameter.type_annotation in ("str", "int", "float", "bool"):
-                        annotation = (
-                            f"{t}.Union[{b}.{parameter.type_annotation}, {b}.str]"
-                        )
-                    else:
-                        raise TypeError(
-                            f"Unsupported informational wire shape for {parameter.name}"
-                        )
+                    annotation = _inactive_input(parameter, b, t)
                     default = "None"
                 branch_fields.append(
                     f"{internals[index]!r}: ({annotation}, {p}.Field({default}, alias={parameter.name!r}))"
