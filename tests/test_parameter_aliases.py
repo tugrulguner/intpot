@@ -1,7 +1,8 @@
 from __future__ import annotations
 
+import inspect
 from types import ModuleType
-from typing import Annotated, Any
+from typing import Annotated, Any, get_type_hints
 
 import typer
 from click import unstyle
@@ -112,6 +113,36 @@ def test_fastapi_aliases_survive_inspection_live_serving_and_generation() -> Non
             "/customers?account_id=acct-1", headers={"trace_id": "trace-1"}
         )
         assert rejected.status_code == 422
+
+
+def test_live_cli_projects_each_typer_marker_once_without_mutating_source() -> None:
+    source = typer.Typer()
+
+    @source.command()
+    def greet(
+        name: Annotated[str, typer.Argument(), "keep"],
+        title: Annotated[str, typer.Option("--title", "-t")] = "Dr",
+    ) -> None:
+        print(f"{title} {name}")
+
+    [info] = CLIInspector().inspect(source)
+    original = dict(greet.__annotations__)
+    live = build_typer_app("greetings", [RegisteredTool(func=greet, info=info)])
+    callback = live.registered_commands[0].callback
+    assert callback is not None
+    hints = get_type_hints(callback, include_extras=True)
+    parameters = inspect.signature(callback).parameters
+    assert hints["name"] == parameters["name"].annotation == Annotated[str, "keep"]
+    assert hints["title"] is parameters["title"].annotation is str
+    assert greet.__annotations__ == original
+    for app in (source, live):
+        for args, expected in (
+            (["Lee"], "Dr Lee"),
+            (["Lee", "-t", "Prof"], "Prof Lee"),
+        ):
+            result = runner.invoke(app, args)
+            assert result.exit_code == 0, result.exception
+            assert result.output.strip() == expected
 
 
 def test_typer_option_aliases_survive_inspection_live_serving_and_generation() -> None:

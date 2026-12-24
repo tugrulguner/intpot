@@ -153,8 +153,10 @@ def build_typer_app(name: str, tools: list[RegisteredTool]) -> _typer.Typer:
     import asyncio
     import functools
     import inspect
+    from typing import Annotated, get_args, get_origin, get_type_hints
 
     import typer
+    from typer.models import ArgumentInfo, OptionInfo
 
     def _command_endpoint(
         func: Callable[..., Any], info: ToolInfo
@@ -167,8 +169,28 @@ def build_typer_app(name: str, tools: list[RegisteredTool]) -> _typer.Typer:
 
         signature = inspect.signature(restored)
         contracts = _parameter_contracts(restored, info)
+        try:
+            hints = get_type_hints(restored, include_extras=True)
+        except (NameError, TypeError):
+            # Leave unresolved forward references for Typer at command creation.
+            hints = dict(endpoint.__annotations__)
+        endpoint.__annotations__ = hints
         parameters = []
         for parameter in signature.parameters.values():
+            # Typer reads both the signature and the wrapper's resolved hints.
+            # Placement and aliases are already projected into the default below.
+            annotation = hints.get(parameter.name, parameter.annotation)
+            if get_origin(annotation) is Annotated:
+                base, *metadata = get_args(annotation)
+                extras = tuple(
+                    item
+                    for item in metadata
+                    if not isinstance(item, (ArgumentInfo, OptionInfo))
+                )
+                if len(extras) != len(metadata):
+                    annotation = Annotated[base, *extras] if extras else base
+                    endpoint.__annotations__[parameter.name] = annotation
+                    parameter = parameter.replace(annotation=annotation)
             contract = contracts[parameter.name]
             placement = resolve_parameter_placement(contract, SourceType.CLI)
             if placement is ParameterPlacement.CLI_ARGUMENT:
