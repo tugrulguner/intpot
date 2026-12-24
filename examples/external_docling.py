@@ -50,6 +50,21 @@ BINDINGS = (
 )
 
 
+# Relative sources in invocation order, followed by expected Markdown markers.
+# The pinned converter flattens names, so reversing a collision changes the file.
+BATCHES = {
+    "files": (
+        ("docs/item.html", "docs/sub/other.html"),
+        {"item.md": "Alpha", "other.md": "Beta"},
+    ),
+    "directory": (("docs",), {"item.md": "Alpha", "other.md": "Beta"}),
+    "collision": (("docs/item.html", "second/item.html"), {"item.md": "Gamma"}),
+    "reversed": (("second/item.html", "docs/item.html"), {"item.md": "Alpha"}),
+    "mixed-missing": (("docs/item.html", "missing.html"), {}),
+}
+HTTP_ERRORS = {"missing": 500, "mixed-missing": 500, "invalid-format": 422}
+
+
 def snapshot(directory: Path) -> dict[str, Any]:
     if not directory.exists():
         return {"exists": False, "entries": {}}
@@ -145,13 +160,16 @@ def run(checkout: Path, output: Path) -> dict[str, Any]:
         )
         return result.returncode
 
-    def native(name: str, input_path: Path, destination: Path, *options: str) -> int:
+    def native(
+        name: str, input_path: Path | list[Path], destination: Path, *options: str
+    ) -> int:
+        sources = input_path if isinstance(input_path, list) else [input_path]
         return command(
             name,
             [
                 str(executable),
                 "convert",
-                str(input_path),
+                *map(str, sources),
                 "--from",
                 "html",
                 "--output",
@@ -224,6 +242,32 @@ def run(checkout: Path, output: Path) -> dict[str, Any]:
                 raise RuntimeError(f"Native rejection unexpectedly succeeded: {name}")
             if any(path.is_file() for path in target.rglob("*")):
                 raise RuntimeError(f"Rejected native input left output files: {name}")
+        for relative, marker in (
+            ("docs/item.html", "Alpha"),
+            ("docs/sub/other.html", "Beta"),
+            ("docs/ignored.txt", "Excluded"),
+            ("second/item.html", "Gamma"),
+        ):
+            path = output / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(
+                f"<html><body><p>{marker}</p></body></html>", encoding="utf-8"
+            )
+        for case, (sources, markers) in BATCHES.items():
+            name = f"native-{case}"
+            target = output / name
+            status = native(name, [output / source for source in sources], target)
+            if status != (1 if case == "mixed-missing" else 0):
+                raise RuntimeError(f"Unexpected native exit for {case}: {status}")
+            if not markers:
+                if target.exists():
+                    raise RuntimeError(f"Unexpected partial output for {case}")
+                continue
+            if set(snapshot(target)["entries"]) != set(markers):
+                raise RuntimeError(f"Unexpected native files for {case}")
+            for filename, marker in markers.items():
+                if (target / filename).read_text(encoding="utf-8").strip() != marker:
+                    raise RuntimeError(f"Wrong source exported for {case}: {filename}")
         policy_blockers = dict.fromkeys(("api", "mcp"), "missing bindings")
         for target, blocker in policy_blockers.items():
             generated = output / f"converted-{target}.py"
@@ -310,6 +354,7 @@ def verify_consumers(output: Path, report: dict[str, Any]) -> None:
             ("duplicate-md", ["md", "md"]),
             ("missing", []),
             ("invalid-format", ["md", "not-a-format"]),
+            *((name, []) for name in BATCHES),
         ):
             dest = output / f"{target}-{name}"
             control = output / f"native-{name}"
@@ -318,8 +363,15 @@ def verify_consumers(output: Path, report: dict[str, Any]) -> None:
             if name == "overwrite-explicit-md":
                 dest.mkdir()
                 (dest / "case.md").write_text("SENTINEL")
-            path = output / ("missing.html" if name == "missing" else "case.html")
-            request: dict[str, Any] = {"source": [str(path)], "output": str(dest)}
+            sources = (
+                BATCHES[name][0]
+                if name in BATCHES
+                else ("missing.html" if name == "missing" else "case.html",)
+            )
+            request: dict[str, Any] = {
+                "source": [str(output / path) for path in sources],
+                "output": str(dest),
+            }
             request["from" if target == "api" else "from_formats"] = ["html"]
             if formats:
                 request["to" if target == "api" else "to_formats"] = formats
@@ -346,7 +398,7 @@ def verify_consumers(output: Path, report: dict[str, Any]) -> None:
                 response = httpx.post(
                     f"http://127.0.0.1:{port}/convert", json=request, timeout=180
                 )
-                expected = {"missing": 500, "invalid-format": 422}.get(name, 200)
+                expected = HTTP_ERRORS.get(name, 200)
                 if response.status_code != expected or (
                     expected == 200 and response.json() is not None
                 ):
@@ -378,7 +430,7 @@ def verify_consumers(output: Path, report: dict[str, Any]) -> None:
                     ):
                         raise
                     continue
-                if result.is_error != (name in ("missing", "invalid-format")):
+                if result.is_error != (name in HTTP_ERRORS):
                     raise RuntimeError(
                         f"Unexpected MCP result: {name}: {result.content}"
                     )

@@ -59,6 +59,22 @@ content are checked. A missing input returned exit 1; an invalid output format r
 exit 2. Neither rejection produced its destination directory or output files in the
 recorded run. The report records effects independently of error messages.
 
+### Multiple sources and directories
+
+The driver also passes two paths in one invocation and compares that with passing
+their parent directory. With `--from html`, Docling finds the nested HTML file,
+ignores a `.txt` sibling and writes both Markdown files directly into the output
+directory. HTTP and MCP take the same ordered paths in the `source` array.
+
+**Check for duplicate filenames before exporting.** In the pinned example,
+`docs/item.html` and `second/item.html` both write `item.md`. The driver checks
+the surviving text in both input orders: the last input wins. Use separate output
+directories if both documents must survive.
+
+The mixed case places a missing path after a valid file. Docling resolves these
+paths before exporting, so the driver expects failure and no destination directory.
+This does not establish rollback after conversion has started.
+
 `HF_HUB_OFFLINE=1` and `TRANSFORMERS_OFFLINE=1` are set by the driver. Those flags alone
 do not prove zero network access. A separate local investigation also reproduced the
 native output with Python socket DNS/connect attempts blocked by an audit hook. That
