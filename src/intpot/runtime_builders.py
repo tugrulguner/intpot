@@ -177,20 +177,18 @@ def build_typer_app(name: str, tools: list[RegisteredTool]) -> _typer.Typer:
         endpoint.__annotations__ = hints
         parameters = []
         for parameter in signature.parameters.values():
-            # Typer reads both the signature and the wrapper's resolved hints.
-            # Placement and aliases are already projected into the default below.
+            # A native declaration already specifies placement and may carry
+            # validators or callbacks that the portable contract cannot express.
             annotation = hints.get(parameter.name, parameter.annotation)
-            if get_origin(annotation) is Annotated:
-                base, *metadata = get_args(annotation)
-                extras = tuple(
-                    item
-                    for item in metadata
-                    if not isinstance(item, (ArgumentInfo, OptionInfo))
+            if isinstance(parameter.default, (ArgumentInfo, OptionInfo)) or (
+                get_origin(annotation) is Annotated
+                and any(
+                    isinstance(item, (ArgumentInfo, OptionInfo))
+                    for item in get_args(annotation)[1:]
                 )
-                if len(extras) != len(metadata):
-                    annotation = Annotated[base, *extras] if extras else base
-                    endpoint.__annotations__[parameter.name] = annotation
-                    parameter = parameter.replace(annotation=annotation)
+            ):
+                parameters.append(parameter.replace(annotation=annotation))
+                continue
             contract = contracts[parameter.name]
             placement = resolve_parameter_placement(contract, SourceType.CLI)
             if placement is ParameterPlacement.CLI_ARGUMENT:

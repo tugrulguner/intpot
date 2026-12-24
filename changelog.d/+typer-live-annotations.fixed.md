@@ -1,1 +1,1 @@
-Live Typer commands now accept annotated arguments and option aliases without declaring the same CLI parameter twice.
+Live Typer commands now preserve argument and option validation, callbacks and aliases without declaring annotated parameters twice.
