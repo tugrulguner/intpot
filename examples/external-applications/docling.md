@@ -1,4 +1,4 @@
-# Docling: compare local HTML exports across CLI, HTTP and MCP
+# Docling: compare local document exports across CLI, HTTP and MCP
 
 This experiment uses the unchanged [Docling](https://github.com/docling-project/docling)
 application at commit `07154cdc82500058ad9377bac92beed3de820458` (MIT;
@@ -74,6 +74,27 @@ directories if both documents must survive.
 The mixed case places a missing path after a valid file. Docling resolves these
 paths before exporting, so the driver expects failure and no destination directory.
 This does not establish rollback after conversion has started.
+
+### A failed batch can still write files
+
+The driver first selects Markdown and CSV from a directory containing `guide.md`,
+`fruit.csv` and `bad.json`. It checks the exported heading, paragraph and table
+rows. It then passes the files explicitly, placing `bad.json` between the valid
+inputs and adding `json_docling` to the accepted formats. The JSON is syntactically
+valid but does not describe a valid Docling document.
+
+| Failure policy | Native exit | HTTP | MCP |
+| --- | --- | --- | --- |
+| Default | 1 | 500 | Tool error |
+| `--fail-on never` | 0 | 200 | Success |
+
+Both policies leave `guide.md` and `fruit.md` byte-identical to the directory
+control. Neither produces `bad.md`. Check the destination before retrying a
+failed call, and don't infer that every input converted from a successful call.
+
+For HTTP use `"fail-on": "never"`; for MCP use `"fail_on": "never"`. The
+`consumers` entries in `report.json` record the request, transport outcome and
+output snapshot separately. These cases leave `abort_on_error` at its default.
 
 `HF_HUB_OFFLINE=1` and `TRANSFORMERS_OFFLINE=1` are set by the driver. Those flags alone
 do not prove zero network access. A separate local investigation also reproduced the
@@ -163,7 +184,7 @@ Unimportable/custom/non-string enums, member aliases, case-insensitive choices,
 required/positional/nested enum collections, nullable elements and prompt-backed
 enum options remain refused. Native prompt-backed omission may abort without file
 effects, so it must not silently become an ordinary None default in HTTP/MCP.
-These local HTML cases do not qualify plugin execution, model downloads,
+These local HTML, Markdown and CSV cases do not qualify plugin execution, model downloads,
 other document formats, group lifecycle or concurrent conversions.
 
 The server-side path contract is also distinct from a file-upload/download API and from
