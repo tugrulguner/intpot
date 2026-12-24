@@ -62,7 +62,18 @@ BATCHES = {
     "reversed": (("second/item.html", "docs/item.html"), {"item.md": "Alpha"}),
     "mixed-missing": (("docs/item.html", "missing.html"), {}),
 }
-HTTP_ERRORS = {"missing": 500, "mixed-missing": 500, "invalid-format": 422}
+MIXED_SOURCES = ("inputs/guide.md", "inputs/bad.json", "inputs/fruit.csv")
+MIXED_CASES = {
+    "formats": (("inputs",), ("md", "csv")),
+    "partial-default": (MIXED_SOURCES, ("md", "json_docling", "csv")),
+    "partial-never": (MIXED_SOURCES, ("md", "json_docling", "csv")),
+}
+HTTP_ERRORS = {
+    "missing": 500,
+    "mixed-missing": 500,
+    "invalid-format": 422,
+    "partial-default": 500,
+}
 
 
 def snapshot(directory: Path) -> dict[str, Any]:
@@ -161,7 +172,11 @@ def run(checkout: Path, output: Path) -> dict[str, Any]:
         return result.returncode
 
     def native(
-        name: str, input_path: Path | list[Path], destination: Path, *options: str
+        name: str,
+        input_path: Path | list[Path],
+        destination: Path,
+        *options: str,
+        from_formats: tuple[str, ...] = ("html",),
     ) -> int:
         sources = input_path if isinstance(input_path, list) else [input_path]
         return command(
@@ -170,8 +185,7 @@ def run(checkout: Path, output: Path) -> dict[str, Any]:
                 str(executable),
                 "convert",
                 *map(str, sources),
-                "--from",
-                "html",
+                *(arg for fmt in from_formats for arg in ("--from", fmt)),
                 "--output",
                 str(destination),
                 *options,
@@ -268,6 +282,41 @@ def run(checkout: Path, output: Path) -> dict[str, Any]:
             for filename, marker in markers.items():
                 if (target / filename).read_text(encoding="utf-8").strip() != marker:
                     raise RuntimeError(f"Wrong source exported for {case}: {filename}")
+        inputs = output / "inputs"
+        inputs.mkdir()
+        guide = "# Orchard\n\nHarvest notes."
+        (inputs / "guide.md").write_text(guide, encoding="utf-8")
+        (inputs / "fruit.csv").write_text(
+            "Fruit,Count\nPear,17\nPlum,23\n", encoding="utf-8"
+        )
+        # Valid JSON, but not a valid Docling document. Unlike a missing path,
+        # this reaches conversion and must not erase successful sibling exports.
+        (inputs / "bad.json").write_text(
+            '{"schema_name":"DoclingDocument","version":"invalid"}', encoding="utf-8"
+        )
+        for case, (paths, kinds) in MIXED_CASES.items():
+            target = output / f"native-{case}"
+            flags = ["--fail-on", "never"] if case == "partial-never" else []
+            status = native(
+                f"native-{case}",
+                [output / path for path in paths],
+                target,
+                *flags,
+                from_formats=kinds,
+            )
+            if status != (1 if case == "partial-default" else 0):
+                raise RuntimeError(f"Unexpected native exit for {case}: {status}")
+            effects = snapshot(target)
+            if set(effects["entries"]) != {"guide.md", "fruit.md"}:
+                raise RuntimeError(f"Unexpected mixed exports for {case}")
+            if (target / "guide.md").read_text(encoding="utf-8").strip() != guide:
+                raise RuntimeError(f"Markdown content changed for {case}")
+            table = (target / "fruit.md").read_text(encoding="utf-8")
+            rows = [line.replace(" ", "") for line in table.splitlines()]
+            if not {"|Fruit|Count|", "|Pear|17|", "|Plum|23|"}.issubset(rows):
+                raise RuntimeError(f"CSV content changed for {case}")
+            if effects != snapshot(output / "native-formats"):
+                raise RuntimeError(f"Partial failure changed valid exports: {case}")
         policy_blockers = dict.fromkeys(("api", "mcp"), "missing bindings")
         for target, blocker in policy_blockers.items():
             generated = output / f"converted-{target}.py"
@@ -355,6 +404,7 @@ def verify_consumers(output: Path, report: dict[str, Any]) -> None:
             ("missing", []),
             ("invalid-format", ["md", "not-a-format"]),
             *((name, []) for name in BATCHES),
+            *((name, []) for name in MIXED_CASES),
         ):
             dest = output / f"{target}-{name}"
             control = output / f"native-{name}"
@@ -363,21 +413,28 @@ def verify_consumers(output: Path, report: dict[str, Any]) -> None:
             if name == "overwrite-explicit-md":
                 dest.mkdir()
                 (dest / "case.md").write_text("SENTINEL")
-            sources = (
-                BATCHES[name][0]
-                if name in BATCHES
-                else ("missing.html" if name == "missing" else "case.html",)
-            )
+            kinds: tuple[str, ...] = ("html",)
+            sources: tuple[str, ...]
+            if name in MIXED_CASES:
+                sources, kinds = MIXED_CASES[name]
+            elif name in BATCHES:
+                sources = BATCHES[name][0]
+            else:
+                sources = ("missing.html" if name == "missing" else "case.html",)
             request: dict[str, Any] = {
                 "source": [str(output / path) for path in sources],
                 "output": str(dest),
             }
-            request["from" if target == "api" else "from_formats"] = ["html"]
+            request["from" if target == "api" else "from_formats"] = list(kinds)
+            if name == "partial-never":
+                request["fail-on" if target == "api" else "fail_on"] = "never"
             if formats:
                 request["to" if target == "api" else "to_formats"] = formats
-            yield name, request
+            record: dict[str, Any] = dict(target=target, case=name, request=request)
+            report["consumers"].append(record)
+            yield name, request, record
             effects = snapshot(dest)
-            report["consumers"].append(dict(target=target, case=name, effects=effects))
+            record["effects"] = effects
             if effects != snapshot(control):
                 raise RuntimeError(f"{target} effects differ from native: {name}")
 
@@ -394,10 +451,11 @@ def verify_consumers(output: Path, report: dict[str, Any]) -> None:
                 if not worker.is_alive() or time.monotonic() > deadline:
                     raise RuntimeError("HTTP server did not start")
                 time.sleep(0.05)
-            for name, request in cases("api"):
+            for name, request, record in cases("api"):
                 response = httpx.post(
                     f"http://127.0.0.1:{port}/convert", json=request, timeout=180
                 )
+                record["status"] = response.status_code
                 expected = HTTP_ERRORS.get(name, 200)
                 if response.status_code != expected or (
                     expected == 200 and response.json() is not None
@@ -417,7 +475,7 @@ def verify_consumers(output: Path, report: dict[str, Any]) -> None:
             mcp, python_cmd=sys.executable, env=dict(os.environ)
         )
         async with Client(transport, timeout=180) as client:
-            for name, request in cases("mcp"):
+            for name, request, record in cases("mcp"):
                 try:
                     result = await client.call_tool(
                         "convert", request, raise_on_error=False
@@ -429,7 +487,9 @@ def verify_consumers(output: Path, report: dict[str, Any]) -> None:
                         or getattr(error, "error", error).code != -32602
                     ):
                         raise
+                    record["protocol_error"] = -32602
                     continue
+                record["is_error"] = result.is_error
                 if result.is_error != (name in HTTP_ERRORS):
                     raise RuntimeError(
                         f"Unexpected MCP result: {name}: {result.content}"
