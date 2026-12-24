@@ -225,6 +225,9 @@ def build_typer_app(name: str, tools: list[RegisteredTool]) -> _typer.Typer:
             if result is not None:
                 typer.echo(result)
 
+        # Python 3.14 wraps copies __annotate__, which is None after the
+        # endpoint receives its projected annotations explicitly.
+        _cli_wrapper.__annotations__ = dict(fn.__annotations__)
         return _cli_wrapper
 
     cli_app = typer.Typer(name=name, help=f"{name} — powered by intpot")
