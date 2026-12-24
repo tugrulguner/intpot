@@ -269,8 +269,9 @@ selections and invalid-element rejection before files. This is not Docling conve
 ## Existing third-party applications
 
 [The Docling experiment](external-applications/docling.md) compares native HTML
-exports with generated loopback HTTP and stdio MCP: Markdown, JSON, overwrite
-and rejection effects. Run `external_docling.py` with the pinned package installed.
+exports with generated loopback HTTP and stdio MCP. It checks Markdown and JSON,
+multi-file inputs, nested directories, filename collisions and missing inputs.
+Run `external_docling.py` with the pinned package installed.
 The selected command requires explicit source imports and informational callback
 handling (unreleased); unadapted conversion still refuses.
 
