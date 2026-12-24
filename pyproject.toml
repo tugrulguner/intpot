@@ -27,7 +27,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-mcp = ["fastmcp>=2.0.0"]
+mcp = ["fastmcp>=2.0.0", "docutils>=0.23.1"]
 api = ["fastapi>=0.100.0", "uvicorn>=0.20.0"]
 all = ["intpot[mcp,api]"]
 dev = [
@@ -40,6 +40,7 @@ dev = [
     "towncrier>=25.8.0",
     "pyyaml>=6.0",
     "httpx>=0.27",
+    "filelock>=4.3.0",
 ]
 
 [project.urls]
