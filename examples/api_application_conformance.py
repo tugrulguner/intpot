@@ -1,6 +1,6 @@
 """Compare the storage-cost HTTP service with its generated CLI and MCP tools.
 
-Source checkout only (unreleased). Compares a shared finite numeric input domain,
+Available in public v0.17.0. Compares a shared finite numeric input domain,
 not all coercions or validation kinds. Run with all extras and httpx installed.
 """
 

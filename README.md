@@ -326,7 +326,7 @@ custom/local enums and required/positional/nested collections refuse instead of 
 Repeatable options preserve typed array elements, order, duplicates and None versus
 empty-list defaults; see the runnable [collection conformance driver](examples/enum_collection_conformance.py).
 
-Unreleased source also accepts scalar choices from ordinary `Enum` classes with
+Intpot v0.18.0 also accepts scalar choices from ordinary `Enum` classes with
 distinct string values, without requiring a `str` mixin. This does not include
 lists of plain enums or capture output printed by imported helpers.
 
@@ -340,29 +340,31 @@ array constraints. Outer `Optional[list[str]]` repeatable options are included i
 bounded subset; context/environment/prompt/parser/factory-dependent collections refuse
 before writes, as do required repeatable options and nested or nullable-element forms.
 
-The unreleased source also accepts `list[str] | None = typer.Argument(None)` for
-optional positional arguments. See the [pdfly cat example](examples/README.md#pdfly-cat-unreleased)
+Intpot v0.18.0 also accepts `list[str] | None = typer.Argument(None)` for
+optional positional arguments. See the [pdfly cat example](examples/README.md#pdfly-cat-v0180)
 for a file-output workflow with omitted or repeated page ranges. Other optional
 positional list defaults remain unsupported.
 
-In unreleased source, generated HTTP and MCP handlers also receive `pathlib.Path`
-objects for scalar Typer `Path` inputs. The [pdfly file examples](examples/README.md#pdfly-file-paths-unreleased)
+In v0.18.0, generated HTTP and MCP handlers also receive `pathlib.Path`
+objects for scalar Typer `Path` inputs. The [pdfly file examples](examples/README.md#pdfly-file-paths-v0180)
 compare five commands with the native CLI. Paths refer to the server filesystem;
 this does not implement uploads or reproduce Typer's filesystem checks.
 
-Unreleased: required positional `list[Path]` inputs accept a nonempty array of
-trusted server-local paths. The [pdfly x2pdf example](examples/README.md#pdfly-x2pdf-unreleased)
+In v0.18.0, required positional `list[Path]` inputs accept a nonempty array of
+trusted server-local paths. The [pdfly x2pdf example](examples/README.md#pdfly-x2pdf-v0180)
 combines a PNG, a two-page PDF and the same PNG again through HTTP and MCP.
 
-Unreleased: when a selected CLI command only forwards its arguments to an
+In v0.18.0, when a selected CLI command only forwards its arguments to an
 installed helper that prints its result, call `.capture_stdout()` before
-generating HTTP or MCP. The [pdfly text example](examples/README.md#pdfly-text-unreleased)
+generating HTTP or MCP. The [pdfly text example](examples/README.md#pdfly-text-v0180)
 compares the returned strings with native output. Use only for trusted helpers:
 all printed text is returned, including any diagnostics printed to stdout.
 
 The [Docling experiment](examples/external-applications/docling.md) compares native
-HTML-to-Markdown and JSON exports with generated HTTP and MCP. The selected command
-requires explicit source imports and informational callback handling (unreleased).
+HTML, Markdown and CSV conversions with generated HTTP and MCP. In v0.18.0,
+the selected command uses `.with_source_bindings(...)` to import explicitly named
+globals from the trusted installed package and opts into informational callbacks.
+Imports execute package code. A failed batch can still leave valid exports on disk.
 
 The [trkit case study](examples/external-applications/trkit.md) converts a
 packaged Turkish slug command with real text inputs and default/custom separators.
@@ -429,7 +431,7 @@ in a bounded fresh subprocess with the original package installed; shared mutabl
 server-state equivalence and sandboxing are not promised. Inactive callbacks supply
 None to the business body. Dynamic activation through environment/default maps and
 unqualified callback shapes remain refused. Other conversion guards still apply.
-Unreleased: the active branch can define a plain synchronous helper directly,
+In v0.18.0, the active branch can define a plain synchronous helper directly,
 without decorators or defaults. Its body remains subject to the callback guards;
 explicit returns, raises and deeper definitions in the helper are refused.
 The same programmatic policy is available on `assess()`, `project()` and `write()`;
@@ -645,8 +647,7 @@ scaffold and before-write refusal behavior remains intact. Run the real-source e
 
 ## Bounded binding chains (v0.15.0)
 
-**Availability:** requires v0.15.0 or newer. Until v0.15.0 is published, use a source
-checkout containing this change; v0.14.0 does not include
+**Availability:** requires v0.15.0 or newer. v0.14.0 does not include
 `references[*].dependency_chain`.
 
 For `missing_binding`, `missing_definition_binding` and `missing_annotation_binding`,
@@ -790,8 +791,7 @@ low-level generators are unchanged.
 ## String/postponed annotation bindings (v0.12.0)
 
 **Availability:** requires v0.12.0 or newer. Older versions, including v0.11.1, do not
-include `missing_annotation_binding`. Until v0.12.0 is available from your package index,
-use a source checkout containing this change.
+include `missing_annotation_binding`.
 
 Public assessment reports `missing_annotation_binding` for missing global roots in parsed
 string annotations and annotations postponed by an emitted future import. It checks the

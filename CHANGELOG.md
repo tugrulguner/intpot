@@ -10,6 +10,27 @@ release assembles them here — run `make changelog-draft` to preview them.
 
 <!-- towncrier release notes start -->
 
+## [0.18.0] - 2026-12-24
+
+### Added
+
+- Added a runnable example that signs PDFs with disposable test certificates and compares pdfly signature verification across the native CLI, generated HTTP and stdio MCP interfaces.
+- Convert optional Typer positional string lists declared as `list[str] | None = typer.Argument(None)` to HTTP and MCP, preserving omission, order and duplicates. The pdfly `cat` example demonstrates explicit file output.
+- Convert required variadic Typer path arguments to nonempty arrays for HTTP and MCP. Handlers receive server-local `Path` objects in input order, including repeated paths.
+- Opt into per-request text capture with `app.capture_stdout()` for CLI commands that forward scalar arguments to a single installed module helper. Generated HTTP and MCP servers return the printed text without redirecting the server's stdout.
+- Selected CLI commands can explicitly import missing globals from their original package and combine informational flags with file exports through HTTP and MCP.
+- Support ordinary importable `Enum` classes with distinct string values as scalar Typer choices, preserving member identity and defaults across generated CLI, HTTP and MCP interfaces.
+- The Docling example now checks multi-file and directory exports, filename collisions and missing inputs against native behavior through HTTP and MCP.
+- The Docling example now compares Markdown and CSV exports across CLI, HTTP and MCP, including files retained after a document fails to convert.
+- The opt-in `exclusive-informational` callback policy now accepts plain synchronous helper functions defined directly inside the active branch. Default callback refusal is unchanged.
+
+### Fixed
+
+- Source discovery now accepts Python files with a UTF-8 BOM or a declared source encoding. ([#274](https://github.com/tugrulguner/intpot/issues/274))
+- Generated HTTP and MCP handlers now report failures for nonzero positional and keyword `typer.Exit` codes computed by CLI commands instead of returning an empty success.
+- Preserve scalar Typer `pathlib.Path` inputs and string path defaults in generated HTTP and MCP handlers instead of passing strings to filesystem methods. This does not replicate CLI filesystem validation.
+
+
 ## [0.17.0] - 2026-11-28
 
 ### Added

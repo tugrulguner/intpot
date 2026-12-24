@@ -12,7 +12,7 @@ from intpot.skills.content import cli_skill_body, python_skill_body
 def assert_outer_optional_guidance(text: str) -> None:
     text = " ".join(text.split())
     assert "Outer `Optional[list[str]]` repeatable options are supported." in text
-    assert "Unreleased: `list[str] | None = typer.Argument(None)`" in text
+    assert "v0.18.0 supports `list[str] | None = typer.Argument(None)`" in text
     assert "optional positional string list with no minimum" in text
     assert "Required repeatable options, optional positional" not in text
     assert (

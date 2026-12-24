@@ -4,7 +4,7 @@ This is a purpose-built example, not qualification of an independently maintaine
 application. The original [Typer application](app.py) does not import Intpot.
 It reads a UTF-8 text file and writes either escaped HTML or unchanged text.
 
-This unreleased source-checkout example is qualified on Python 3.11 and needs all extras.
+This v0.17.0 example is qualified on Python 3.11 and needs all extras.
 Deferred annotation providers are refused without evaluation; ordinary callbacks
 on the tested Python 3.14.9 expose such providers, so use Python 3.11 here:
 
@@ -78,7 +78,7 @@ driver sets this explicitly for its children; a cached parent import is not enou
   refusals remain guards. Default conversion still refuses callbacks.
 - Programmatic `assess()`, `project()` and `write()` accept the same explicit policy.
   Pass projected schemas directly to generators: legacy tool lists do not carry it.
-  The source-checkout CLI accepts `--callback-policy exclusive-informational` on
+  The CLI accepts `--callback-policy exclusive-informational` on
   `to api`, `to mcp` and `inspect`; broader compatibility checks remain separate work.
   Full Docling conversion is not established.
-- Public v0.16.0 does not contain this feature. No release is implied.
+- Public v0.17.0 includes this feature; full Docling conversion is not established.

@@ -1,4 +1,4 @@
-# trkit: a packaged Turkish text workflow (unreleased)
+# trkit: a packaged Turkish text workflow (v0.17.0+)
 
 This second independently maintained application exercises real string inputs,
 a default/custom separator, Turkish Unicode normalization, package helper calls
@@ -11,7 +11,7 @@ and text output. It does not read contact data or require network credentials.
 
 ## Reproduce
 
-From an Intpot source checkout with the unreleased changes:
+From an Intpot checkout at v0.17.0 or newer:
 
 ```bash
 uv sync --all-extras --python 3.11
@@ -41,7 +41,7 @@ upstream package; install it again after syncing and use `.venv/bin/python`.
 # istanbul_igdir_cay
 ```
 
-Generate through the normal CLI without editing upstream source (unreleased):
+Generate through the normal CLI without editing upstream source:
 
 ```bash
 .venv/bin/intpot to api /path/to/trkit/src/trkit/cli.py --tool slug --output slug_api.py
@@ -119,4 +119,4 @@ execute as with ordinary Python imports; detection is not a sandbox.
   sibling loading and namespace-only packages are not qualified. Existing conflicting
   package caches must be avoided with a fresh process. No upstream source edits or
   callback-parameter stripping are used.
-- This behavior is unreleased; public v0.16.0 does not include this capability.
+- Selected-tool conversion and verified regular-package loading are available in v0.17.0.

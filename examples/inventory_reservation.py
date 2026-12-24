@@ -1,4 +1,4 @@
-"""Inventory reservation MCP service; bounded source conversion example (unreleased)."""
+"""Inventory reservation MCP service; bounded conversion available in v0.17.0."""
 
 from __future__ import annotations
 

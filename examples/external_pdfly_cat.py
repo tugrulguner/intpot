@@ -1,6 +1,6 @@
 """Compare pdfly 0.7.0 cat with generated HTTP and stdio MCP, using local files.
 
-Run from the unreleased checkout with pdfly installed; see examples/README.md.
+Requires the v0.18.0 source checkout with pdfly installed; see examples/README.md.
 Only explicit output paths are tested. Never send PDF bytes over stdio MCP.
 """
 

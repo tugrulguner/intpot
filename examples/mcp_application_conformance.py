@@ -1,6 +1,6 @@
 """Compare original inventory MCP with generated CLI and HTTP consumers.
 
-Source checkout only (unreleased). Shared finite numeric inputs, not universal
+Available in public v0.17.0. Shared finite numeric inputs, not universal
 coercion or wire-format equivalence. Native errors keep their framework formats.
 """
 

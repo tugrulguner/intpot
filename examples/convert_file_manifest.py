@@ -1,6 +1,6 @@
 """Generate HTTP and stdio MCP servers for the ordered file-manifest CLI.
 
-Unreleased source-checkout capability. Use trusted local filesystem paths only.
+Requires Intpot v0.17.0 or later. Use trusted local filesystem paths only.
 """
 
 from __future__ import annotations

@@ -1,1 +1,0 @@
-Convert optional Typer positional string lists declared as `list[str] | None = typer.Argument(None)` to HTTP and MCP, preserving omission, order and duplicates. The pdfly `cat` example demonstrates explicit file output.

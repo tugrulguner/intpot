@@ -1,6 +1,6 @@
 """Execute a real bounded-order CLI and its generated CLI, HTTP and MCP consumers.
 
-Requires the unreleased numeric-range source slice; public v0.16.0 lacks this guarantee.
+Available with the v0.17.0 numeric-range conversion release.
 Run: uv run --all-extras --with httpx python examples/application_conformance.py
 Native error/transport formats differ. This compares a bounded shared input domain,
 business results, default omission, and receipt side effects, not Python equivalence.

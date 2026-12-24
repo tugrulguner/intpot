@@ -1,6 +1,6 @@
 """A bounded batch-order CLI used by application_conformance.py.
 
-Numeric-range conversion requires the unreleased source slice containing this example.
+Numeric-range conversion is available in public v0.17.0.
 Run the original: python examples/batch_quote.py --quantity 3
 """
 
