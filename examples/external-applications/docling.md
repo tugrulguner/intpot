@@ -3,21 +3,24 @@
 This experiment uses the unchanged [Docling](https://github.com/docling-project/docling)
 application at commit `07154cdc82500058ad9377bac92beed3de820458` (MIT;
 `docling-slim` 2.145.0). It compares native Markdown and JSON files with those
-written by generated consumers of the selected `convert` command. This requires
-two explicit Python adaptations in unreleased Intpot, not a full app conversion.
+written by generated consumers of the selected `convert` command. Intpot v0.18.0
+supports this command with two explicit Python adaptations, not a full app conversion.
 
 ## Run the experiment
 
-Use Python 3.11 and Intpot's current source checkout. Preserving scalar `Path`
-inputs does not remove the three parameter callbacks that block conversion.
+Use Python 3.11. Run these commands from the Intpot v0.18.0 source distribution
+or checkout to access `examples/external_docling.py`. The driver uses the installed
+Intpot package. Preserving scalar `Path` inputs does not remove the three parameter
+callbacks that block conversion.
 
 ```bash
 git clone https://github.com/docling-project/docling.git /path/to/docling
 git -C /path/to/docling checkout --detach 07154cdc82500058ad9377bac92beed3de820458
 
-# From the Intpot checkout, after normal project synchronization:
-uv pip install --python .venv/bin/python '/path/to/docling[standard]'
-.venv/bin/python examples/external_docling.py \
+uv venv --python 3.11 .venv-docling
+source .venv-docling/bin/activate
+uv pip install 'intpot[all]==0.18.0' '/path/to/docling[standard]' httpx
+python examples/external_docling.py \
   --source-checkout /path/to/docling \
   --output-dir /path/to/new-docling-evidence
 ```
@@ -150,12 +153,12 @@ The driver does not load external plugins to test this. These worker checks
 are not requests to generated Docling servers.
 
 At baseline `f167cd4`, the first actual failure was instead Intpot's unconditional
-rejection of enum defaults during canonical schema construction. The unreleased string-enum
-slice supports ordinary importable scalar choices and defaults. A real intermediate run
-then reached the existing refusal for Docling's three parameter callbacks. The scalar
-slice subsequently made unsupported enum collection inspection explicit. The next
-unreleased slice now supports optional repeatable enum lists and their defaults,
-so callback refusal is again the first blocker. Required/positional/nested collections
+rejection of enum defaults during canonical schema construction. The v0.17.0 release
+supports ordinary importable scalar choices and defaults. A real intermediate run
+then reached the existing refusal for Docling's three parameter callbacks.
+Intpot v0.17.0 also identifies unsupported enum collections during inspection and
+supports optional repeatable enum lists and their defaults. The three callbacks
+therefore remain the first blocker. Required/positional/nested collections
 remain refused rather than becoming unchecked strings.
 
 Source inspection found 76 parameters on Docling's selected `convert` command, including
@@ -166,12 +169,12 @@ or upstream files edited to manufacture a successful result.
 
 ## Scope of enum support
 
-The first unreleased slice implements ordinary importable scalar string-enum parameters
+The v0.17.0 release implements ordinary importable scalar string-enum parameters
 and defaults with detached immutable schema data, normal source-package type imports,
 allowed-value validation and rejected-input checks before file effects. Native CLI,
 generated CLI, HTTP and MCP exercise a controlled package fixture, not the Docling command.
 Optional repeatable `list[Enum]` and `Optional[list[Enum]]` options are also supported
-in unreleased source. The controlled `enum_collection_conformance.py` driver compares
+in v0.17.0. The controlled `enum_collection_conformance.py` driver compares
 native/generated CLI, real HTTP and stdio MCP file effects: omission, ordered multiple
 selections, duplicates and invalid elements. Native `Option(None)` omission remains
 None in the pinned experiment environment, not an invented empty list. The separate

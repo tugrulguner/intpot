@@ -3,7 +3,7 @@
 **Ordinary CLI string enums (v0.17.0+):** `string_enum` is detached immutable
 `StringEnumSpec(module, name, members, nullable)` metadata. The initial subset is a
 module-level `str, Enum` or `StrEnum` exported by an already-loaded regular package.
-Unreleased: scalar choices also accept a direct `Enum` subclass with distinct
+Intpot v0.18.0 also accepts a direct `Enum` subclass with distinct
 plain string values. This does not extend to lists of plain `Enum` members or
 turn output printed by imported helpers into a response.
 Defaults use immutable `StringEnumDefault(enum, member)` descriptors, not live enum
@@ -184,13 +184,13 @@ omitted from JSON when absent, and used only for explicitly required CLI variadi
 inferred for API/MCP required arrays.
 Outer `Optional[list[str]]` repeatable options are supported.
 
-Unreleased: required positional `list[Path]` and
+Intpot v0.18.0 supports required positional `list[Path]` and
 `list[Annotated[Path, typer.Argument(...)]]` use nonempty arrays of trusted
 server-local path strings. Order and duplicates are preserved. No uploads or
 filesystem validation. Optional path lists, path options with multiple values
 and custom parsers are unsupported.
 
-Unreleased: `list[str] | None = typer.Argument(None)` is supported as an optional
+Intpot v0.18.0 supports `list[str] | None = typer.Argument(None)` as an optional
 positional string list with no minimum. Omission follows native Typer behavior.
 Other positional list defaults, nested collections, nullable elements, and
 context/environment/prompt/parser/factory-dependent forms refuse before writes.
@@ -257,7 +257,7 @@ helper-based implementation with a dynamically initialized dependency that retur
 
 ## Definition-evaluation binding diagnostics
 
-**Availability:** requires v0.11.1 or a source checkout containing this change. Repository documentation can precede package publication.
+**Availability:** included in Intpot v0.11.1 and later.
 
 Run `uv run --all-extras --with httpx python examples/definition_bindings.py` from a source checkout for a working original HTTP API whose MCP export reports the eager missing `Model` annotation and whose CLI export reports the v0.12.0 postponed-annotation diagnostic described below. Both refuse before output, even with scaffold opt-in. The consumer check requires `httpx`.
 
@@ -420,8 +420,7 @@ scaffold and before-write refusal behavior remains intact. Run the real-source e
 
 ## Bounded binding chains (v0.15.0)
 
-**Availability:** requires v0.15.0 or newer. Until v0.15.0 is published, use a source
-checkout containing this change; v0.14.0 does not include
+**Availability:** requires v0.15.0 or newer. v0.14.0 does not include
 `references[*].dependency_chain`.
 
 For `missing_binding`, `missing_definition_binding` and `missing_annotation_binding`,
@@ -500,8 +499,7 @@ permission does not bypass refusal. Run `examples/diagnostic_context.py` from so
 ## String/postponed annotation bindings (v0.12.0)
 
 **Availability:** requires v0.12.0 or newer. Older versions, including v0.11.1, do not
-include `missing_annotation_binding`. Until v0.12.0 is available from your package index,
-use a source checkout containing this change.
+include `missing_annotation_binding`.
 
 Public assessment reports `missing_annotation_binding` for missing global roots in parsed
 string annotations and annotations postponed by an emitted future import. It checks the

@@ -1,6 +1,6 @@
 """Write a content manifest from ordered, repeatable CLI inputs.
 
-Source-checkout example (plain string-list conversion is unreleased).
+Plain string-list conversion requires Intpot v0.17.0 or later.
 Run from the repository root after installing all extras::
 
     uv run --no-sync python examples/file_manifest.py first.txt 'second file.txt' first.txt \

@@ -27,13 +27,13 @@ numeric validation and real receipt effects. The diagnostic teaching scripts inc
 - Repeatable enum collections, explicit tool selection and informational conversion:
   the three short `convert_*.py` recipes below.
 - Plain `list[str]` CLI input, repeated options and file-manifest conversion: `file_manifest.py`
-  and the bounded workflow below (unreleased source checkout only).
+  and the v0.17.0 workflow below.
 - Project scaffolding, directory discovery and agent guidance: `project_workflow.py`.
 
 ### Bootstrap a real project
 
-The project-tooling commands already exist in public v0.16.0; this new teaching script
-is supplied by the source checkout. With Python 3.11 and all extras installed:
+The project-tooling commands and this teaching script are available in public v0.17.0.
+With Python 3.11 and all extras installed:
 
 ```sh
 uv sync --all-extras --locked --python 3.11
@@ -48,8 +48,8 @@ native stdio MCP server. Existing destinations are refused, not overwritten; no 
 agent configuration is edited. Discovery imports Python, so the example scans only
 its newly created, trusted scaffold—not arbitrary untrusted directories.
 
-The newer conversion examples below are **unreleased source-checkout capabilities**, not part of
-public v0.16.0. They are application and conversion scripts, not conformance harnesses.
+Use Intpot v0.18.0 or later for the pdfly scripts below. The file-manifest,
+Cruft, enum, selection and informational examples are available in v0.17.0.
 Run commands from the checkout root with Python 3.11 and all extras:
 
 ```sh
@@ -89,7 +89,8 @@ values are rejected before output files. Native omission can be `None` or `[]` d
 on Typer; this application's default branch handles both. Explicit empty arrays are
 not a universal transport-omission contract.
 
-### pdfly x2pdf (unreleased)
+<a id="pdfly-x2pdf-unreleased"></a>
+### pdfly x2pdf (v0.18.0)
 
 ```sh
 uv sync --locked --all-extras --python 3.11
@@ -103,7 +104,8 @@ page dimensions and image counts, and verify empty input produces no output.
 All paths are local to the server. A failed conversion can leave a partial PDF;
 check the response, not just whether a file exists.
 
-### pdfly signing and verification (unreleased)
+<a id="pdfly-signing-and-verification-unreleased"></a>
+### pdfly signing and verification (v0.18.0)
 
 ```sh
 uv sync --locked --all-extras --python 3.11
@@ -122,7 +124,8 @@ The temporary signing archive is removed before verification. Only use local
 test material. Do not expose these handlers as a network signing service or
 install the test CA in a system trust store.
 
-### pdfly text (unreleased)
+<a id="pdfly-text-unreleased"></a>
+### pdfly text (v0.18.0)
 
 ```sh
 uv sync --locked --all-extras --python 3.11
@@ -136,7 +139,8 @@ responses and stdio MCP results. It also checks invalid choices. Run with the
 same terminal width and color settings for each process. The installed helper
 must be importable in a new Python interpreter. Binary output is unsupported.
 
-### pdfly file paths (unreleased)
+<a id="pdfly-file-paths-unreleased"></a>
+### pdfly file paths (v0.18.0)
 
 From the checkout, use a new output directory and Python 3.11:
 
@@ -154,7 +158,8 @@ and bytes, against the native CLI. It does not require file sizes to shrink.
 The default annotated-page destination exercises `Path.with_name`; the explicit
 image directory exercises `Path.mkdir`. Use trusted server-local paths only.
 
-### pdfly cat (unreleased)
+<a id="pdfly-cat-unreleased"></a>
+### pdfly cat (v0.18.0)
 
 Run from the checkout with Python 3.11. Use a new destination directory:
 
@@ -172,7 +177,8 @@ server-local `output` path: pdfly otherwise writes binary data to stdout, which
 would disrupt stdio MCP. This is not an upload service, a path-validation
 guarantee or a full-app conversion. The generated servers still require pdfly.
 
-### Plain string-list file manifest (unreleased)
+<a id="plain-string-list-file-manifest-unreleased"></a>
+### Plain string-list file manifest (v0.17.0)
 
 `file_manifest.py` hashes server-local source files and records path/label order,
 including duplicates. It has no authentication or upload boundary. Create the inputs,
@@ -200,7 +206,7 @@ and closes its server. The generated manifest implementation retains its standar
 imports; this example does not need an application-package import path. Paths are trusted server-local
 filesystem inputs; this workflow does not provide upload handling, authorization, or
 a safe public filesystem boundary. API/MCP availability here is not a general claim
-for every string-collection shape. Public v0.16.0 does not include this source feature.
+for every string-collection shape. This conversion requires v0.17.0 or newer.
 
 ### Explicitly select a tool
 
@@ -274,21 +280,23 @@ nested directories, filename collisions, missing inputs and files left behind
 when one document in a batch fails to convert.
 Run `external_docling.py` with the pinned package installed.
 The selected command requires explicit source imports and informational callback
-handling (unreleased); unadapted conversion still refuses.
+handling; unadapted conversion still refuses. The selected export workflow requires
+v0.18.0 or later. It does not establish full-app conversion.
 
 [The trkit case study](external-applications/trkit.md) compares a packaged Turkish
 slug command through its original CLI, generated HTTP and real MCP stdio server.
 Run `external_trkit.py` after installing its pinned source; the generated files and
 copy-paste commands are described in the guide. This exercises required text, an
 omitted/custom separator, Unicode, missing input and helper errors without editing
-upstream source. Only the selected workflow is qualified (unreleased).
+upstream source. Only the selected workflow is qualified (available in v0.17.0).
 
 [The csv2vcard case study](external-applications/csv2vcard.md) runs an unmodified,
 pinned contact-conversion CLI, retains real vCard artifacts, and records current
 Intpot discovery/conversion boundaries. Run it with `external_csv2vcard.py`; it
 does not claim that the full third-party application converts successfully.
 
-### Cruft project creation (unreleased)
+<a id="cruft-project-creation-unreleased"></a>
+### Cruft project creation (v0.17.0)
 
 [The Cruft case study](external-applications/cruft.md) exercises an unchanged,
 pinned application's selected noninteractive project-creation command. Run
@@ -302,8 +310,8 @@ silent-result adaptation, not Cruft's full application or interactive behavior.
 
 These are standalone Python applications generated from the three source examples,
 not test fixtures. They include the supported business helpers and numeric validation,
-and do not import intpot. Use this unreleased source checkout to generate them; public
-v0.16.0 does not include the newer conversion guarantees.
+and do not import intpot. The application-led numeric conversion guarantees are available
+in v0.17.0.
 
 ```bash
 uv sync --all-extras --locked --python 3.11
@@ -374,8 +382,7 @@ The server runs on stdio; it is not an HTTP endpoint.
 
 ## Run the current source examples
 
-The application-led conversion examples below require this source checkout. Public
-v0.16.0 does not include the newer numeric-validation conversion guarantees.
+The application-led conversion examples below are available in public v0.17.0.
 
 ```bash
 uv sync --all-extras --locked --python 3.11
@@ -403,18 +410,17 @@ public same-source conversion remains refused.
 
 `inventory_reservation.py` starts from MCP: numeric validation, defaults, stock-limit
 policy and receipt effects. Run `mcp_application_conformance.py` for original native MCP
-and generated CLI/HTTP comparison (unreleased; not public v0.16.0).
+and generated CLI/HTTP comparison (available in v0.17.0).
 
 `storage_quote.py` is an HTTP storage-cost service with typed inclusive bounds, defaults,
 ordinary helpers and receipt side effects. Run `api_application_conformance.py` to compare
 its original HTTP and generated CLI/MCP consumers. This API-source numeric-validation
-capability is unreleased; it is not part of public v0.16.0.
+capability is available in v0.17.0.
 
 `batch_quote.py` is a real bounded-order Typer CLI with same-module helpers, defaults
 and receipt side effects. `application_conformance.py` executes the original and
 generated CLI/API/MCP consumers and verifies valid totals, rejected inputs and failures
-before receipt writes. Numeric-range conversion requires the unreleased source slice;
-public v0.16.0 does not provide this guarantee.
+before receipt writes. Numeric-range conversion is available in v0.17.0.
 
 `reference_locations.py` requires v0.16.0 or newer. It runs an original
 HTTP API with a dynamic binding, checks exact original identifier ranges and Python/CLI

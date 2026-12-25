@@ -38,7 +38,7 @@ def test_annotation_diagnostics_release_availability(path):
     text = (REPO_ROOT / path).read_text()
     assert "String/postponed annotation bindings (v0.12.0)" in text
     assert "**Availability:** requires v0.12.0 or newer." in text
-    assert "Until v0.12.0 is available from your package index" in text
+    assert "Until v0.12.0 is available from your package index" not in text
     assert "String/postponed annotation bindings (unreleased)" not in text
 
 

@@ -27,7 +27,7 @@ intpot to cli existing_api.py --output generated_cli.py
 
 ## What loading does
 
-For a file, detection first parses Python syntax and checks for a module-level `FastAPI()`, `Typer()`, or `FastMCP()` assignment. It then imports that file to identify the live app instance and inspect framework routes/commands/tools. Import-time code therefore executes. Detection does not sandbox source. Standalone loading does not add the source file's directory to `sys.path`; regular packages use qualified package imports with a temporary import root (unreleased). Guard executable startup with `if __name__ == "__main__":` and avoid side effects during import.
+For a file, detection first parses Python syntax and checks for a module-level `FastAPI()`, `Typer()`, or `FastMCP()` assignment. It then imports that file to identify the live app instance and inspect framework routes/commands/tools. Import-time code therefore executes. Detection does not sandbox source. Standalone loading does not add the source file's directory to `sys.path`; regular packages use qualified package imports with a temporary import root (v0.17.0+). Guard executable startup with `if __name__ == "__main__":` and avoid side effects during import.
 
 `intpot inspect path.py` displays normalized operations without generating code; `--json` emits structured data, and `--verbose` prints detection details to stderr. A directory may be inspected recursively. Malformed Python, failed imports, and missing app definitions are errors, not silently skipped files.
 
@@ -49,7 +49,7 @@ immutable schema: replacing an export with a different class, even with identica
 members, refuses before writes. Equal fresh captures remain independent. JSON
 decoding stays data-only and does not establish an earlier live class identity.
 
-Unreleased source also accepts a direct `Enum` subclass with distinct plain
+Intpot v0.18.0 adds a direct `Enum` subclass with distinct plain
 string values for scalar CLI inputs, not collections. Use the values, not the
 member names, as choices. This supports pdfly 0.7.0's `json` and `text` inputs
 for `meta`, `pagemeta` and `extract-links`. Their helpers print instead of
@@ -88,7 +88,9 @@ registered-command fallback inspection. An enum class alone does not describe a
 parameter whose native choices or parsing have been overridden. These guards do not
 translate CLI callbacks or lifecycle behavior.
 
-## Printed CLI results (unreleased)
+<a id="printed-cli-results-unreleased"></a>
+
+## Printed CLI results (v0.18.0)
 
 Use `app.select("meta").capture_stdout()` in Python before generating HTTP or
 MCP when the command body is a single synchronous `package.module.helper(...)`
@@ -104,7 +106,9 @@ text. JSON stays text. The limit is 1,048,576 characters. Binary streams, raw
 file descriptor writes and stderr are not results. Only use trusted helpers
 whose entire printed output can be disclosed. This is not a sandbox.
 
-## Scalar CLI paths (unreleased)
+<a id="scalar-cli-paths-unreleased"></a>
+
+## Scalar CLI paths (v0.18.0)
 
 For ordinary Typer `pathlib.Path` and `Path | None` parameters, send a path string
 to HTTP or MCP. Generated handlers receive a `Path` instance, including for string
@@ -115,7 +119,9 @@ Paths refer to the server filesystem. Only accept trusted inputs. This is not a
 file transfer or sandbox mechanism and does not reproduce Typer's existence,
 permission, file/directory or resolution checks.
 
-## Required CLI path lists (unreleased)
+<a id="required-cli-path-lists-unreleased"></a>
+
+## Required CLI path lists (v0.18.0)
 
 For `list[Path]` and `list[Annotated[Path, typer.Argument(...)]]` positional
 inputs, send a nonempty array of trusted server-local path strings. HTTP and
@@ -135,7 +141,7 @@ Source checkout supports required variadic `list[str]` arguments (minimum one va
 and optional repeatable `list[str]` options. Input order and duplicates are preserved;
 omission follows the installed source normalizer (`None` on modern Typer, `[]` on the
 legacy floor). Outer `Optional[list[str]]` repeatable options are also supported.
-Unreleased source also accepts optional variadic `list[str] | None` arguments with a
+Intpot v0.18.0 also accepts optional variadic `list[str] | None` arguments with a
 `None` default, preserving omission without imposing a minimum. For example, pdfly
 `cat` takes optional filenames and ranges. Always supply an output file in that
 workflow; its binary stdout mode is incompatible with stdio MCP.
@@ -146,7 +152,8 @@ mean Docling conversion works. These are server-local native values, not upload 
 features.
 
 The [Docling experiment](https://github.com/tugrulguner/intpot/blob/main/examples/external-applications/docling.md)
-compares native HTML exports with generated HTTP and MCP file effects. Unreleased
+compares native HTML, Markdown and CSV conversions with generated HTTP and MCP
+file effects, including files retained after a batch error. The v0.18.0
 Python source requires both `exclusive-informational` and `with_source_bindings`
 for the selected command. The latter imports only explicitly named body globals
 missing on both targets from the trusted original package. Keep it installed;
@@ -403,8 +410,7 @@ scaffold and before-write refusal behavior remains intact. Run the real-source e
 
 ## Bounded binding chains (v0.15.0)
 
-**Availability:** requires v0.15.0 or newer. Until v0.15.0 is published, use a source
-checkout containing this change; v0.14.0 does not include
+**Availability:** requires v0.15.0 or newer. v0.14.0 does not include
 `references[*].dependency_chain`.
 
 For `missing_binding`, `missing_definition_binding` and `missing_annotation_binding`,
@@ -496,7 +502,7 @@ context, and verifies that CLI/MCP refusal leaves output directories absent.
 
 ## Definition-binding diagnostics (v0.11.1)
 
-**Availability:** requires v0.11.1 or a source checkout containing this change. Repository documentation can precede package publication.
+**Availability:** included in Intpot v0.11.1 and later.
 
 Public conversion reports `missing_definition_binding` when generated function decorators,
 defaults, or non-postponed annotation expressions refer to an absent or later module binding.
@@ -523,8 +529,7 @@ low-level generators are unchanged.
 ## String/postponed annotation bindings (v0.12.0)
 
 **Availability:** requires v0.12.0 or newer. Older versions, including v0.11.1, do not
-include `missing_annotation_binding`. Until v0.12.0 is available from your package index,
-use a source checkout containing this change.
+include `missing_annotation_binding`.
 
 Public assessment reports `missing_annotation_binding` for missing global roots in parsed
 string annotations and annotations postponed by an emitted future import. It checks the
@@ -596,4 +601,4 @@ For runnable workflows, see [`examples/convert_informational.py`](https://github
 [`examples/convert_enum_export.py`](https://github.com/tugrulguner/intpot/blob/main/examples/convert_enum_export.py),
 and [`examples/selected_tools.py`](https://github.com/tugrulguner/intpot/blob/main/examples/selected_tools.py) with
 [`examples/convert_selected_tools.py`](https://github.com/tugrulguner/intpot/blob/main/examples/convert_selected_tools.py).
-These examples require Intpot v0.17.0 or later.
+These examples use features included in Intpot v0.17.0 and later.

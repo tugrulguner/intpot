@@ -203,24 +203,24 @@ location selected by a projection (`cli_argument`, `cli_option`, `api_body`, `ap
 `minimum_items` is optional metadata (`None` or `1`), copied through mutable/immutable
 records, hashing and JSON; absent values are omitted. It records only an explicitly
 required CLI variadic list's minimum, never an API/MCP required-array inference.
-Intpot v0.17.0+ supports native `list[str]` required variadic arguments (at least one
+Intpot v0.17.0 and later support native `list[str]` required variadic arguments (at least one
 value) and optional repeatable `list[str]` options, retaining order, duplicates, and
 source builtin normalization (`None` on modern Typer, `[]` on the legacy floor).
 Outer `Optional[list[str]]` repeatable options are supported.
 
-Unreleased: required positional `list[Path]` and
+Intpot v0.18.0 supports required positional `list[Path]` and
 `list[Annotated[Path, typer.Argument(...)]]` use `list[pathlib.Path]` with
 `minimum_items=1`. HTTP and MCP preserve order and duplicates. Only pass trusted
 server-local paths; no uploads or filesystem validation. Optional path lists,
 repeatable path options and custom parsers are unsupported.
 
-Unreleased: `list[str] | None = typer.Argument(None)` is supported as an optional
+Intpot v0.18.0 supports `list[str] | None = typer.Argument(None)` as an optional
 positional string list with no minimum. Omission follows native Typer behavior.
 Other positional list defaults, nested collections, nullable elements, and
 context/environment/prompt/parser/factory-dependent forms refuse before writes.
 Required repeatable options also refuse before writes.
 
-For one trusted CLI command, unreleased `app.with_source_bindings(module, *names)`
+For one trusted CLI command, `app.with_source_bindings(module, *names)` (v0.18.0)
 returns a new view importing explicit body globals missing on both HTTP and MCP
 from the loaded command package. Keep it installed; imports run package code,
 not a snapshot. Pass `callback_policy="exclusive-informational"` separately
@@ -257,15 +257,15 @@ refused without reading their annotations. Registry preflight must precede nativ
 Typer tree construction, including whole `Annotated` type aliases, argument callbacks
 and opaque/overridden command signatures; registered
 inspection retains the parameter and refusal. Do not claim Python 3.14 callback adaptation.
-The source-checkout CLI exposes the same explicit
+The CLI exposes the same explicit
 `--callback-policy exclusive-informational` on `to api`, `to mcp` and `inspect`
-requires v0.17.0 or later.
+in Intpot v0.17.0 and later.
 
 `param_source` is `ParamSource.query` / `header` / `path` / `body` for FastAPI sources
 that declared one, otherwise `None`.
 
 
-**Unreleased printed results:** Use `app.select("meta").capture_stdout()` only
+**Printed CLI results (v0.18.0):** Use `app.select("meta").capture_stdout()` only
 for trusted CLI commands forwarding all scalar arguments in order to one
 installed synchronous module helper. HTTP `result` and MCP text include all
 printed text, not stderr or binary data. Each call starts a fresh interpreter
@@ -279,7 +279,7 @@ without a custom parser or Click type. Paths and enums use separate checks.
 **Ordinary CLI string enums (v0.17.0+):** `string_enum` is detached immutable
 `StringEnumSpec(module, name, members, nullable)` metadata. The initial subset is a
 module-level `str, Enum` or `StrEnum` exported by an already-loaded regular package.
-Unreleased: scalar choices also accept a direct `Enum` subclass with distinct
+Intpot v0.18.0 also accepts a direct `Enum` subclass with distinct
 plain string values. This does not extend to lists of plain `Enum` members or
 turn output printed by imported helpers into a response.
 Defaults use immutable `StringEnumDefault(enum, member)` descriptors, not live enum
@@ -366,7 +366,7 @@ helper-based implementation with a dynamically initialized dependency that retur
 
 ## Definition-evaluation binding diagnostics
 
-**Availability:** requires v0.11.1 or a source checkout containing this change. Repository documentation can precede package publication.
+**Availability:** included in Intpot v0.11.1 and later.
 
 Run `uv run --all-extras --with httpx python examples/definition_bindings.py` from a source checkout for a working original HTTP API whose MCP export reports the eager missing `Model` annotation and whose CLI export reports the v0.12.0 postponed-annotation diagnostic described below. Both refuse before output, even with scaffold opt-in. The consumer check requires `httpx`.
 
@@ -529,8 +529,7 @@ scaffold and before-write refusal behavior remains intact. Run the real-source e
 
 ## Bounded binding chains (v0.15.0)
 
-**Availability:** requires v0.15.0 or newer. Until v0.15.0 is published, use a source
-checkout containing this change; v0.14.0 does not include
+**Availability:** requires v0.15.0 or newer. v0.14.0 does not include
 `references[*].dependency_chain`.
 
 For `missing_binding`, `missing_definition_binding` and `missing_annotation_binding`,
@@ -609,8 +608,7 @@ permission does not bypass refusal. Run `examples/diagnostic_context.py` from so
 ## String/postponed annotation bindings (v0.12.0)
 
 **Availability:** requires v0.12.0 or newer. Older versions, including v0.11.1, do not
-include `missing_annotation_binding`. Until v0.12.0 is available from your package index,
-use a source checkout containing this change.
+include `missing_annotation_binding`.
 
 Public assessment reports `missing_annotation_binding` for missing global roots in parsed
 string annotations and annotations postponed by an emitted future import. It checks the

@@ -39,18 +39,18 @@ blocker per slice. Preserve successful results, rejected inputs, defaults, busin
 and relevant side effects over the documented shared input domain. Native CLI, HTTP and
 MCP response/error formats can differ; test and explain those adaptations explicitly.
 
-An additional bounded source-checkout slice now supports required variadic `list[str]`
+Intpot v0.17.0 supports required variadic `list[str]`
 CLI arguments and optional repeatable `list[str]` options, preserving ordering, duplicates,
-and source Typer omission normalization. This requires v0.17.0 or newer.
+and source Typer omission normalization.
 The `minimum_items` schema field records only an explicit required CLI variadic minimum;
 it does not infer API/MCP required-array validation. Outer `Optional[list[str]]` repeatable
 options are supported; nested collections and nullable elements remain unsupported and
 refuse before writes. See the runnable
 `examples/file_manifest.py` workflow and conversion-boundaries documentation.
-The unreleased `examples/external_pdfly_cat.py` adds a file-output comparison for
+In v0.18.0, `examples/external_pdfly_cat.py` adds a file-output comparison for
 optional variadic `list[str] | None` arguments with a `None` default. It does not
 qualify binary stdout or arbitrary positional collections.
-The unreleased `examples/external_pdfly_x2pdf.py` compares required variadic
+The companion `examples/external_pdfly_x2pdf.py` compares required variadic
 paths across native Typer, loopback HTTP and stdio MCP, including repeated files.
 
 The first source slice is a bounded batch-order CLI with same-module helpers/constants
@@ -171,7 +171,16 @@ The phases below express maintainer priority, not promised release dates. Contri
 issues remain an independent backlog; they do not gate this sequence. Each phase delivers
 small useful slices with executable acceptance gates.
 
-## v0.16 — Current foundation
+<a id="v016--current-foundation"></a>
+
+## v0.18 — Current foundation
+
+- **File-producing commands:** selected pdfly workflows exercise scalar paths,
+  ordered path lists, optional page ranges and opt-in capture of printed results.
+  Generated handlers operate on server-local paths, not uploaded files.
+- **Mixed batches:** the Docling example compares HTML, Markdown and CSV inputs,
+  filename collisions and partial failures. It requires explicit package imports
+  and informational callback handling. This is not full application conversion.
 
 - **One definition, three live interfaces:** registered Python functions can run through
   Typer, FastAPI, or FastMCP, or be ejected as framework source.
@@ -344,7 +353,7 @@ live-versus-ejected parity remain separate executable test families.
 
 - [x] Preserve ordinary importable scalar CLI string-enum choices/defaults through
       immutable metadata, generated type imports, and native validation since v0.17.0.
-      The Docling experiment compares selected local HTML exports across CLI, HTTP
+      The Docling experiment compares selected local document exports across CLI, HTTP
       and MCP with explicit package imports and informational callback handling.
       This is not general enum/model or full-application conversion.
 

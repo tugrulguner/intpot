@@ -1,7 +1,7 @@
 """A small HTTP storage-cost service for API-source conformance.
 
 Run its native and generated consumers with api_application_conformance.py.
-Conversion of the numeric validation requires this unreleased source slice.
+Conversion of the numeric validation is available in public v0.17.0.
 """
 
 from __future__ import annotations
