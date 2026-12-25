@@ -27,6 +27,7 @@ release assembles them here — run `make changelog-draft` to preview them.
 ### Fixed
 
 - Source discovery now accepts Python files with a UTF-8 BOM or a declared source encoding. ([#274](https://github.com/tugrulguner/intpot/issues/274))
+- FastAPI inspection now discovers endpoints and dependencies in included routers when FastAPI defers route resolution.
 - Generated HTTP and MCP handlers now report failures for nonzero positional and keyword `typer.Exit` codes computed by CLI commands instead of returning an empty success.
 - Live Typer commands now preserve argument and option validation, callbacks and aliases without declaring annotated parameters twice.
 - Preserve scalar Typer `pathlib.Path` inputs and string path defaults in generated HTTP and MCP handlers instead of passing strings to filesystem methods. This does not replicate CLI filesystem validation.

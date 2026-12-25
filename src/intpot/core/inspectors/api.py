@@ -95,10 +95,14 @@ def _iter_api_routes(app: Any) -> Iterator[Any]:
             yield route
             return
 
-        effective_candidates: Any = getattr(route, "effective_candidates", None)
-        if not callable(effective_candidates):
+        # Newer FastAPI candidates are lazy placeholders. Ask the router for
+        # the resolved contexts so inclusion prefixes and dependencies survive.
+        children: Any = getattr(route, "effective_route_contexts", None)
+        if not callable(children):
+            children = getattr(route, "effective_candidates", None)
+        if not callable(children):
             return
-        for candidate in cast(Iterable[Any], effective_candidates()):
+        for candidate in cast(Iterable[Any], children()):
             yield from visit(candidate)
 
     for route in app.routes:
