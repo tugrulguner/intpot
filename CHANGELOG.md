@@ -10,7 +10,7 @@ release assembles them here — run `make changelog-draft` to preview them.
 
 <!-- towncrier release notes start -->
 
-## [0.18.0] - 2026-12-24
+## [0.18.0] - 2026-12-25
 
 ### Added
 
@@ -28,7 +28,9 @@ release assembles them here — run `make changelog-draft` to preview them.
 
 - Source discovery now accepts Python files with a UTF-8 BOM or a declared source encoding. ([#274](https://github.com/tugrulguner/intpot/issues/274))
 - Generated HTTP and MCP handlers now report failures for nonzero positional and keyword `typer.Exit` codes computed by CLI commands instead of returning an empty success.
+- Live Typer commands now preserve argument and option validation, callbacks and aliases without declaring annotated parameters twice.
 - Preserve scalar Typer `pathlib.Path` inputs and string path defaults in generated HTTP and MCP handlers instead of passing strings to filesystem methods. This does not replicate CLI filesystem validation.
+- The MCP and development extras now require patched docutils and filelock versions respectively, and the website uses patched selector and version-parsing dependencies.
 
 
 ## [0.17.0] - 2026-11-28

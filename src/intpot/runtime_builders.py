@@ -153,8 +153,10 @@ def build_typer_app(name: str, tools: list[RegisteredTool]) -> _typer.Typer:
     import asyncio
     import functools
     import inspect
+    from typing import Annotated, get_args, get_origin, get_type_hints
 
     import typer
+    from typer.models import ArgumentInfo, OptionInfo
 
     def _command_endpoint(
         func: Callable[..., Any], info: ToolInfo
@@ -167,8 +169,26 @@ def build_typer_app(name: str, tools: list[RegisteredTool]) -> _typer.Typer:
 
         signature = inspect.signature(restored)
         contracts = _parameter_contracts(restored, info)
+        try:
+            hints = get_type_hints(restored, include_extras=True)
+        except (NameError, TypeError):
+            # Leave unresolved forward references for Typer at command creation.
+            hints = dict(endpoint.__annotations__)
+        endpoint.__annotations__ = hints
         parameters = []
         for parameter in signature.parameters.values():
+            # A native declaration already specifies placement and may carry
+            # validators or callbacks that the portable contract cannot express.
+            annotation = hints.get(parameter.name, parameter.annotation)
+            if isinstance(parameter.default, (ArgumentInfo, OptionInfo)) or (
+                get_origin(annotation) is Annotated
+                and any(
+                    isinstance(item, (ArgumentInfo, OptionInfo))
+                    for item in get_args(annotation)[1:]
+                )
+            ):
+                parameters.append(parameter.replace(annotation=annotation))
+                continue
             contract = contracts[parameter.name]
             placement = resolve_parameter_placement(contract, SourceType.CLI)
             if placement is ParameterPlacement.CLI_ARGUMENT:
@@ -203,6 +223,9 @@ def build_typer_app(name: str, tools: list[RegisteredTool]) -> _typer.Typer:
             if result is not None:
                 typer.echo(result)
 
+        # Python 3.14 wraps copies __annotate__, which is None after the
+        # endpoint receives its projected annotations explicitly.
+        _cli_wrapper.__annotations__ = dict(fn.__annotations__)
         return _cli_wrapper
 
     cli_app = typer.Typer(name=name, help=f"{name} — powered by intpot")
