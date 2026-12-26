@@ -152,6 +152,87 @@ def export(source: str, output: Path):
     asyncio.run(run())
 
 
+def test_recover_package_helpers(tmp_source, monkeypatch):
+    from fastapi.testclient import TestClient
+    from fastmcp import Client
+    from fastmcp.client.transports import PythonStdioTransport
+
+    from intpot.converter import MissingBindingError
+
+    path = tmp_source("""import typer
+app = typer.Typer()
+prefixes = list(['original'])
+def decorate(text):
+    return prefixes[0] + text
+@app.command()
+def render(text: str):
+    typer.echo(decorate(text))
+""")
+    (path.parent / "__init__.py").write_text("")
+    app = intpot.load(path)
+    module = sys.modules[app.app.registered_commands[0].callback.__module__]
+    native = CliRunner().invoke(app.app, ["!"])
+    assert native.exit_code == 0 and native.output.strip() == "original!"
+    with pytest.raises(MissingBindingError):
+        app.to_api()
+    adapted = app.with_source_bindings(module, recover_helpers=True)
+    assert adapted.schema.tools[0].source_imports[-1] == (
+        f"from {module.__name__} import decorate"
+    )
+    api = adapted.write(path.parent / "generated.py", "api")
+    with TestClient(runpy.run_path(str(api))["app"]) as client:
+        assert client.post("/render", json="!").json() == {"result": "original!"}
+    mcp = adapted.write(path.parent / "consumer.py", "mcp")
+    monkeypatch.setenv("PYTHONPATH", str(path.parent.parent))
+
+    async def run():
+        transport = PythonStdioTransport(
+            mcp, python_cmd=sys.executable, env=dict(os.environ)
+        )
+        async with Client(transport) as client:
+            result = await client.call_tool("render", {"text": "!"})
+            assert result.content[0].text == "original!"
+
+    asyncio.run(run())
+    with pytest.raises(MissingBindingError):
+        app.to_mcp()
+    monkeypatch.setattr(module, "decorate", lambda text: text)
+    with pytest.raises(ValueError):
+        app.with_source_bindings(module, recover_helpers=True)
+
+
+@pytest.mark.parametrize(
+    "definition",
+    [
+        "def helper(text, suffix='!'): return state[0] + text + suffix",
+        "@identity\ndef helper(text): return state[0] + text",
+        "def helper(text): return state[0] + text\nif False: helper = None",
+        "if True:\n    def helper(text): return state[0] + text",
+    ],
+)
+def test_uncertain_helper_remains_missing(tmp_source, definition):
+    from intpot.converter import MissingBindingError
+
+    path = tmp_source(f"""import typer
+app = typer.Typer()
+state = list(['prefix'])
+def identity(fn): return fn
+{definition}
+@app.command()
+def render(text: str):
+    typer.echo(state[0] + helper(text))
+""")
+    (path.parent / "__init__.py").write_text("")
+    app = intpot.load(path)
+    module = sys.modules[app.app.registered_commands[0].callback.__module__]
+    partial = app.with_source_bindings(module, "state", recover_helpers=True)
+    for target in ("api", "mcp"):
+        dest = path.parent / "out" / f"{target}_app.py"
+        with pytest.raises(MissingBindingError, match="helper"):
+            partial.write(dest, target, allow_scaffold=True)
+        assert not dest.parent.exists()
+
+
 def test_explicit_source_bindings(tmp_source):
     from fastapi.testclient import TestClient
 

@@ -729,14 +729,20 @@ class IntpotApp:
         module: types.ModuleType,
         *names: str,
         callback_policy: str | None = None,
+        recover_helpers: bool = False,
     ) -> IntpotApp:
-        """Import explicitly named missing globals from one trusted CLI package.
+        """Import missing globals from one trusted CLI package.
 
+        Pass recover_helpers=True to also import verified module-level functions
+        without decorators or defaults. Other names require explicit selection.
         The policy is used for assessment only. Generation still requires its
         own opt-in. Imports run the installed package, not a copy of its state.
         """
         from intpot.core.informational_callbacks import _identifier
-        from intpot.core.provenance import callable_source_metadata
+        from intpot.core.provenance import (
+            callable_source_metadata,
+            verified_package_helpers,
+        )
 
         snapshot = self.schema
         if snapshot.source_type != SourceType.CLI or len(snapshot.tools) != 1:
@@ -768,7 +774,9 @@ class IntpotApp:
                 break
         else:
             raise ValueError("Cannot verify the original command source")
-        if not names or not all(
+        if type(recover_helpers) is not bool:
+            raise ValueError("Expected a boolean recover_helpers option")
+        if (not names and not recover_helpers) or not all(
             _identifier(name) and name in namespace for name in names
         ):
             raise ValueError("Expected named exports from the command module")
@@ -778,11 +786,15 @@ class IntpotApp:
             for item in self.assess(callback_policy=callback_policy)["diagnostics"]
             if item["code"] == "missing_binding"
         }
-        if len(set(names)) != len(names) or not set(names) <= (
+        eligible = (
             missing.get("api", set())
             & missing.get("mcp", set())
             & _body_global_names(tool)
-        ):
+        )
+        if recover_helpers:
+            candidates = {n for n in eligible if _identifier(n)} - set(names)
+            names += tuple(sorted(verified_package_helpers(fn, candidates)))
+        if not names or len(set(names)) != len(names) or not set(names) <= eligible:
             raise ValueError("Expected distinct CLI globals missing on both targets")
         imports = tuple(f"from {owner} import {name}" for name in names)
         bound = replace(tool, source_imports=tool.source_imports + imports)

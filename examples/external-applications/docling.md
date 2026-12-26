@@ -8,9 +8,9 @@ supports this command with two explicit Python adaptations, not a full app conve
 
 ## Run the experiment
 
-Use Python 3.11. Run these commands from the Intpot v0.18.0 source distribution
-or checkout to access `examples/external_docling.py`. The driver uses the installed
-Intpot package. Preserving scalar `Path` inputs does not remove the three parameter
+Use Python 3.11 and this source checkout for the unreleased helper recovery example.
+For Intpot v0.18.0 use the [original driver](https://github.com/tugrulguner/intpot/blob/v0.18.0/examples/external_docling.py)
+with its explicit list of 11 names. Preserving scalar `Path` inputs does not remove the three parameter
 callbacks that block conversion.
 
 ```bash
@@ -19,7 +19,7 @@ git -C /path/to/docling checkout --detach 07154cdc82500058ad9377bac92beed3de8204
 
 uv venv --python 3.11 .venv-docling
 source .venv-docling/bin/activate
-uv pip install 'intpot[all]==0.18.0' '/path/to/docling[standard]' httpx
+uv pip install '.[all]' '/path/to/docling[standard]' httpx
 python examples/external_docling.py \
   --source-checkout /path/to/docling \
   --output-dir /path/to/new-docling-evidence
@@ -122,8 +122,17 @@ The driver also repeats both commands with `--callback-policy exclusive-informat
 and separate destinations. On Python 3.11, all three callbacks now pass the opt-in
 source checks, including the local table printer inside the plugin callback.
 Neither CLI attempt writes a file: both still report missing bindings. The Python
-driver explicitly imports the 11 names listed in `BINDINGS` from the installed
-command module, including `export_documents` and `_log`:
+driver now names six globals instead of eleven. The generated servers still import
+all eleven from the installed command module:
+
+- `recover_helpers=True` finds `_expand_from_formats`, `_is_office_lock_file`,
+  `_iter_input_paths_from_directory`, `_require_local_model_stack` and
+  `_resolve_asr_options`. These are plain module functions. Importing them keeps
+  their original dependencies rather than copying their bodies into the server.
+- `HtmlImageFetchMode` is a class. `_log` and `err_console` are initialized objects.
+  `chart_extraction_preset_ids` and `vlm_preset_ids` are computed lists.
+  `export_documents` has defaults including `ChunkerType.HYBRID`. These six
+  remain explicit in `BINDINGS`.
 
 ```python
 import docling.cli.main as module
@@ -132,7 +141,9 @@ from external_docling import BINDINGS  # run from examples/
 
 policy = "exclusive-informational"
 selected = intpot.load(module.__file__).select("convert")
-bound = selected.with_source_bindings(module, *BINDINGS, callback_policy=policy)
+bound = selected.with_source_bindings(
+    module, *BINDINGS, recover_helpers=True, callback_policy=policy
+)
 bound.write("doc_api.py", "api", callback_policy=policy)
 bound.write("doc_mcp.py", "mcp", callback_policy=policy)
 ```
