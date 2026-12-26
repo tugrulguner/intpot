@@ -37,12 +37,7 @@ HTML = """<!doctype html>
 
 BINDINGS = (
     "HtmlImageFetchMode",
-    "_expand_from_formats",
-    "_is_office_lock_file",
-    "_iter_input_paths_from_directory",
     "_log",
-    "_require_local_model_stack",
-    "_resolve_asr_options",
     "chart_extraction_preset_ids",
     "err_console",
     "export_documents",
@@ -388,10 +383,16 @@ def verify_consumers(output: Path, report: dict[str, Any]) -> None:
     module = importlib.import_module("docling.cli.main")
     policy = "exclusive-informational"
     selected = intpot.load(module.__file__).select("convert")
-    bound = selected.with_source_bindings(module, *BINDINGS, callback_policy=policy)
+    bound = selected.with_source_bindings(
+        module, *BINDINGS, recover_helpers=True, callback_policy=policy
+    )
     api = bound.write(output / "doc_api.py", "api", callback_policy=policy)
     mcp = bound.write(output / "doc_mcp.py", "mcp", callback_policy=policy)
-    report["source_bindings"] = BINDINGS
+    original = selected.schema.tools[0].source_imports
+    added = bound.schema.tools[0].source_imports[len(original) :]
+    report["source_bindings"] = [line.split()[-1] for line in added]
+    report["explicit_bindings"] = BINDINGS
+    report["recovered_helpers"] = sorted(set(report["source_bindings"]) - set(BINDINGS))
     report["consumers"] = []
 
     def cases(target: str):

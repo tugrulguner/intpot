@@ -160,6 +160,11 @@ missing on both targets from the trusted original package. Keep it installed;
 imports execute package code. CLI conversion still refuses missing bindings.
 These server-local paths do not provide uploads, access control or isolation.
 
+The unreleased source checkout adds `recover_helpers=True` to `with_source_bindings`.
+It finds five of the eleven Docling imports by checking plain functions against
+the command module's source. Functions with defaults or decorators, classes and
+computed values still need explicit imports.
+
 ## Explicit tool selection (v0.17.0+)
 
 `selected = app.select("mapping")` creates an independent conversion view.

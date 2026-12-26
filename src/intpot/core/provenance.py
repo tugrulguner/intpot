@@ -21,6 +21,56 @@ def callable_source_metadata(fn: Any) -> dict[str, Any]:
     return {"source_location": location, "source_digest": digest}
 
 
+def verified_package_helpers(command: types.FunctionType, names: set[str]) -> set[str]:
+    """Select plain package functions for opt-in import, never inline their state."""
+    location, digest = _verified_callable_source(command)
+    if location is None:
+        return set()
+    tree = ast.parse(Path(location[0]).read_bytes())
+    # Count even conditional definitions and nested writes conservatively.
+    ambiguous: set[str] = set()
+    definitions: dict[str, ast.FunctionDef] = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.FunctionDef) and node.name not in definitions:
+            definitions[node.name] = node
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            ambiguous.add(node.name)
+        elif isinstance(node, ast.Name) and not isinstance(node.ctx, ast.Load):
+            ambiguous.add(node.id)
+        elif isinstance(node, ast.alias):
+            if node.name == "*":
+                return set()
+            ambiguous.add(node.asname or node.name.split(".")[0])
+        elif (
+            isinstance(node, (ast.ExceptHandler, ast.MatchAs, ast.MatchStar))
+            and node.name
+        ):
+            ambiguous.add(node.name)
+        elif isinstance(node, ast.MatchMapping) and node.rest:
+            ambiguous.add(node.rest)
+
+    helpers = set()
+    for name in names - ambiguous:
+        node = definitions.get(name)
+        value = command.__globals__.get(name)
+        if (
+            node is not None
+            and node in tree.body
+            and not node.decorator_list
+            and not node.args.defaults
+            and not any(node.args.kw_defaults)
+            and type(value) is types.FunctionType
+            and value.__globals__ is command.__globals__
+            and value.__name__ == value.__qualname__ == name
+            and value.__defaults__ is None
+            and value.__kwdefaults__ is None
+            and _verified_callable_source(value)
+            == ((location[0], node.lineno, node.end_lineno), digest)
+        ):
+            helpers.add(name)
+    return helpers
+
+
 def callable_source_location(fn: Any) -> tuple[str, int, int] | None:
     """Return original definition bounds only for a matching file-backed function."""
     return _verified_callable_source(fn)[0]

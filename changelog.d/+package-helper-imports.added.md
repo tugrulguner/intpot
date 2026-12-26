@@ -1,0 +1,1 @@
+Opt into `with_source_bindings(..., recover_helpers=True)` to import verified helper functions from a trusted CLI package without listing each one. The Docling example now names six globals instead of eleven.

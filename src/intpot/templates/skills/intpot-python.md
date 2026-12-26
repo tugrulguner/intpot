@@ -227,6 +227,11 @@ not a snapshot. Pass `callback_policy="exclusive-informational"` separately
 for assessment and generation when needed. See `examples/external_docling.py`
 for selected local HTML exports, not full Docling conversion or filesystem safety.
 
+Unreleased checkout only: `app.with_source_bindings(module, *names, recover_helpers=True)`
+also imports unambiguous, source-verified top-level functions without decorators
+or defaults. It does not infer classes or runtime values. This is an opt-in to
+import trusted package code, not a guarantee about its side effects.
+
 **The type field is `type_annotation`, not `annotation`.** `default` is a private sentinel
 when the parameter is required — check `param.required` rather than comparing against
 `None`.

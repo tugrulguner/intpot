@@ -366,6 +366,11 @@ the selected command uses `.with_source_bindings(...)` to import explicitly name
 globals from the trusted installed package and opts into informational callbacks.
 Imports execute package code. A failed batch can still leave valid exports on disk.
 
+In this checkout only (unreleased), `recover_helpers=True` on `with_source_bindings`
+finds five of those eleven imports. You still name the other six. Only plain
+functions defined in the trusted command module without decorators or defaults
+qualify. Direct CLI conversion and the default Python behavior are unchanged.
+
 The [trkit case study](examples/external-applications/trkit.md) converts a
 packaged Turkish slug command with real text inputs and default/custom separators.
 Load its normally imported Typer instance; verified relative source imports become

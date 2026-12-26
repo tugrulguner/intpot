@@ -281,7 +281,9 @@ when one document in a batch fails to convert.
 Run `external_docling.py` with the pinned package installed.
 The selected command requires explicit source imports and informational callback
 handling; unadapted conversion still refuses. The selected export workflow requires
-v0.18.0 or later. It does not establish full-app conversion.
+v0.18.0 or later. This checkout's driver uses unreleased `recover_helpers=True`
+to infer five of eleven imports. Use the matching tagged driver for v0.18.0.
+This does not establish full-app conversion.
 
 [The trkit case study](external-applications/trkit.md) compares a packaged Turkish
 slug command through its original CLI, generated HTTP and real MCP stdio server.
