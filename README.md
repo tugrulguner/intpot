@@ -369,7 +369,9 @@ Imports execute package code. A failed batch can still leave valid exports on di
 In this checkout only (unreleased), `recover_helpers=True` on `with_source_bindings`
 finds five of those eleven imports. You still name the other six. Only plain
 functions defined in the trusted command module without decorators or defaults
-qualify. Direct CLI conversion and the default Python behavior are unchanged.
+qualify. To generate either server without a Python adapter, use `intpot to api`
+or `intpot to mcp` with one `--tool`, `--recover-helpers` and a `--source-binding NAME`
+for each remaining global. These flags are unreleased. Callback policy stays separate.
 
 The [trkit case study](examples/external-applications/trkit.md) converts a
 packaged Turkish slug command with real text inputs and default/custom separators.

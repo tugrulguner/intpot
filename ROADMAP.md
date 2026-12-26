@@ -355,6 +355,8 @@ live-versus-ejected parity remain separate executable test families.
       immutable metadata, generated type imports, and native validation since v0.17.0.
       The Docling experiment compares selected local document exports across CLI, HTTP
       and MCP with explicit package imports and informational callback handling.
+      The unreleased CLI can generate both servers with one `--tool`, repeated
+      `--source-binding NAME` and `--recover-helpers` from a trusted package file.
       This is not general enum/model or full-application conversion.
 
 

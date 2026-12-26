@@ -157,13 +157,20 @@ file effects, including files retained after a batch error. The v0.18.0
 Python source requires both `exclusive-informational` and `with_source_bindings`
 for the selected command. The latter imports only explicitly named body globals
 missing on both targets from the trusted original package. Keep it installed;
-imports execute package code. CLI conversion still refuses missing bindings.
+imports execute package code. Unadapted CLI conversion still refuses missing bindings.
 These server-local paths do not provide uploads, access control or isolation.
 
 The unreleased source checkout adds `recover_helpers=True` to `with_source_bindings`.
 It finds five of the eleven Docling imports by checking plain functions against
 the command module's source. Functions with defaults or decorators, classes and
 computed values still need explicit imports.
+
+In the same unreleased checkout, use `intpot to api` or `intpot to mcp` on one
+trusted CLI package file with exactly one `--tool NAME`. Repeat `--source-binding NAME`
+for the globals you reviewed, or use `--recover-helpers` for verified functions, or
+combine both. These options do not enable callbacks. The Docling recipe also needs
+`--callback-policy exclusive-informational`. Any remaining missing bindings stop
+generation before a file is written.
 
 ## Explicit tool selection (v0.17.0+)
 

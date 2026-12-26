@@ -170,3 +170,45 @@ def convert(extra: bool=typer.Option(False, callback=callback, is_eager=True)):
     )
     assert not destination.exists()
     assert "extra" in failed.output and "Traceback" not in failed.output
+
+
+@pytest.mark.parametrize("target", ["api", "mcp"])
+def test_cli_package_binding_guards(tmp_path, target):
+    package = tmp_path / f"pkg_{uuid4().hex}"
+    package.mkdir()
+    (package / "__init__.py").write_text("")
+    source = package / "commands.py"
+    source.write_text("""import typer
+app = typer.Typer()
+state = list(['value'])
+def label(): return state[0]
+def validate(value): return value
+@app.command()
+def publish():
+    typer.echo(label() + state[0])
+@app.command()
+def guarded(text: str = typer.Option('x', callback=validate)):
+    typer.echo(state[0] + text)
+""")
+    dest = tmp_path / "new" / "consumer.py"
+    base = ["to", target, str(source)]
+    select = ["--tool", "publish"]
+    binding = ["--source-binding", "state"]
+    recover = ["--recover-helpers"]
+    runner = CliRunner()
+    for args, expected in [
+        ([*base, *binding], "one --tool"),
+        ([*base, *select, "--tool", "guarded", *binding], "one --tool"),
+        (["to", target, str(package), *select, *recover], "one file"),
+        ([*base, "--tool", "guarded", *binding], "callback"),
+        ([*base, *select, *binding, *binding], "distinct"),
+        ([*base, *select, "--source-binding", "missing"], "named exports"),
+        ([*base, *select, *binding], "missing bindings: publish: label"),
+        ([*base, *select, *recover, "--dry-run"], "missing bindings: publish: state"),
+    ]:
+        result = runner.invoke(app, [*args, "--allow-scaffold", "-o", str(dest)])
+        assert result.exit_code == 1 and expected in result.output, result.output
+        assert not dest.parent.exists()
+    assert "--source-binding NAME" in result.output
+    ok = runner.invoke(app, [*base, *select, *recover, *binding, "-o", str(dest)])
+    assert ok.exit_code == 0 and dest.is_file(), ok.output

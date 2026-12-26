@@ -231,6 +231,8 @@ Unreleased checkout only: `app.with_source_bindings(module, *names, recover_help
 also imports unambiguous, source-verified top-level functions without decorators
 or defaults. It does not infer classes or runtime values. This is an opt-in to
 import trusted package code, not a guarantee about its side effects.
+The unreleased `to api` and `to mcp` equivalents use one packaged file, one
+`--tool`, repeatable `--source-binding NAME` and optional `--recover-helpers`.
 
 **The type field is `type_annotation`, not `annotation`.** `default` is a private sentinel
 when the parameter is required — check `param.required` rather than comparing against

@@ -8,7 +8,10 @@ import typer
 
 from intpot.commands._convert import (
     callback_policy_option,
+    conversion_option,
     convert,
+    recover_helpers_option,
+    source_binding_option,
     tool_selection_option,
 )
 from intpot.core.models import SourceType
@@ -18,18 +21,20 @@ def to_api(
     source: Path = typer.Argument(
         ..., help="Path to a source Python file or directory"
     ),
-    output: Path = typer.Option(
+    output: Path = conversion_option(
         None, "--output", "-o", help="Output file or directory path"
     ),
-    verbose: bool = typer.Option(
+    verbose: bool = conversion_option(
         False, "--verbose", "-v", help="Print detection details to stderr"
     ),
-    dry_run: bool = typer.Option(
+    dry_run: bool = conversion_option(
         False, "--dry-run", help="Preview output without writing files"
     ),
     tools: list[str] = tool_selection_option(),
     callback_policy: str = callback_policy_option(),
-    allow_scaffold: bool = typer.Option(
+    bindings: list[str] = source_binding_option(),
+    recover_helpers: bool = recover_helpers_option(),
+    allow_scaffold: bool = conversion_option(
         False,
         "--allow-scaffold",
         help="Emit explicit NotImplementedError scaffolds for missing bodies",
@@ -47,4 +52,6 @@ def to_api(
         allow_scaffold=allow_scaffold,
         tools=tools or None,
         callback_policy=callback_policy,
+        bindings=bindings or None,
+        recover_helpers=recover_helpers,
     )

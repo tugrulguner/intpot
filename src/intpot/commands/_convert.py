@@ -23,29 +23,42 @@ from intpot.core.inspectors.base import InspectionError
 from intpot.core.models import SourceType
 
 
-def tool_selection_option() -> Any:
-    """Declare a value option across legacy and vendored Typer backends."""
+def conversion_option(default: bool | None, *flags: str, help: str) -> Any:
+    """Avoid legacy Typer passing None as an explicit Click flag value."""
     backend = getattr(typer.core, "click", None)
     unset = getattr(getattr(backend, "core", None), "UNSET", None)
     options = {"flag_value": unset} if unset is not None else {}
-    return typer.Option(
+    return typer.Option(default, *flags, help=help, **options)
+
+
+def tool_selection_option() -> Any:
+    return conversion_option(
+        None, "--tool", help="Convert only these canonical tool names (repeatable)"
+    )
+
+
+def source_binding_option() -> Any:
+    return conversion_option(
         None,
-        "--tool",
-        help="Convert only these canonical tool names (repeatable)",
-        **options,
+        "--source-binding",
+        help="Import a missing global from the trusted command package (repeatable; one --tool)",
+    )
+
+
+def recover_helpers_option() -> Any:
+    return conversion_option(
+        False,
+        "--recover-helpers",
+        help="Import verified helpers from the trusted command package (one --tool)",
     )
 
 
 def callback_policy_option() -> Any:
     """Keep the opt-in policy a value option on legacy and vendored Typer."""
-    backend = getattr(typer.core, "click", None)
-    unset = getattr(getattr(backend, "core", None), "UNSET", None)
-    options = {"flag_value": unset} if unset is not None else {}
-    return typer.Option(
+    return conversion_option(
         None,
         "--callback-policy",
         help="Opt in to exclusive-informational CLI callbacks (API/MCP only)",
-        **options,
     )
 
 
@@ -58,11 +71,39 @@ def _schema_or_exit(
     allow_scaffold: bool = False,
     tools: list[str] | None = None,
     callback_policy: str | None = None,
+    bindings: list[str] | None = None,
+    recover_helpers: bool = False,
 ):
     try:
         application = IntpotApp(source_type, app_instance, source_path=source_path)
         if tools is not None:
             application = application.select(*tools)
+        if bindings or recover_helpers:
+            from intpot.core.detector import _package_import_target
+
+            package = _package_import_target(source_path.resolve())
+            module = sys.modules.get(package[0]) if package else None
+            if source_type != SourceType.CLI or module is None:
+                raise ValueError("Source bindings require a packaged CLI command")
+            # Preserve callback and other projection refusals before adapting.
+            try:
+                application.project(
+                    target,
+                    allow_scaffold=allow_scaffold,
+                    callback_policy=callback_policy,
+                )
+            except MissingBindingError as missing:
+                try:
+                    application = application.with_source_bindings(
+                        module,
+                        *(bindings or []),
+                        recover_helpers=recover_helpers,
+                        callback_policy=callback_policy,
+                    )
+                except ValueError as exc:
+                    raise MissingBindingError(f"{exc}. {missing}") from None
+            else:
+                raise ValueError("No missing bindings on this target")
         return application.project(
             target, allow_scaffold=allow_scaffold, callback_policy=callback_policy
         )
@@ -79,6 +120,13 @@ def _schema_or_exit(
         MissingBindingError,
     ) as exc:
         typer.echo(str(exc), err=True)
+        if isinstance(exc, MissingBindingError) and source_type == SourceType.CLI:
+            typer.echo(
+                "For one trusted package command, use --tool NAME and review "
+                "each missing global before adding --source-binding NAME. "
+                "Use --recover-helpers for verified helpers only.",
+                err=True,
+            )
         raise typer.Exit(1) from None
 
 
@@ -147,6 +195,8 @@ def convert(
     allow_scaffold: bool = False,
     tools: list[str] | None = None,
     callback_policy: str | None = None,
+    bindings: list[str] | None = None,
+    recover_helpers: bool = False,
 ) -> None:
     """Shared conversion logic for all `intpot to *` commands.
 
@@ -170,6 +220,10 @@ def convert(
         SourceType.API: APIGenerator,
     }
     generator = generators[target]()
+
+    if (bindings or recover_helpers) and (source.is_dir() or len(tools or []) != 1):
+        typer.echo("Source bindings require one file and exactly one --tool", err=True)
+        raise typer.Exit(1)
 
     if source.is_dir():
         from intpot.core.discovery import discover_sources
@@ -244,6 +298,8 @@ def convert(
         allow_scaffold=allow_scaffold,
         tools=tools,
         callback_policy=callback_policy,
+        bindings=bindings,
+        recover_helpers=recover_helpers,
     )
     code = generator.generate(schema)
 

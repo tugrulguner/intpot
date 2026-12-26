@@ -30,7 +30,8 @@ checkout and all installed `docling/**/*.py` source bytes, writes explicitly syn
 HTML containing Unicode text, a list, a table and a local link, and invokes the actual
 installed `docling` and `intpot` console executables. It retains literal commands,
 stdout/stderr, exit codes, destination snapshots, output files and a JSON report.
-The driver checks default refusals, then runs loopback HTTP and stdio MCP against
+The driver checks default refusals, compares CLI-generated code with the Python
+API (`cli_matches_python`), then runs those CLI files over loopback HTTP and stdio MCP against
 the native cases below. `generated_consumers_verified` requires matching file
 hashes and destination inventories as well as successful responses or expected
 errors. `full_application_conversion_verified` stays false.
@@ -107,12 +108,31 @@ subprocess network paths; it is not a network-sandbox claim.
 
 ## Current Intpot boundary
 
-The actual public CLI attempts are:
+### Generate both servers from the terminal (unreleased)
+
+In the activated environment above, run this in Bash from a fresh output directory.
+Keep the trusted package installed: the generated servers execute its imports.
 
 ```bash
-intpot to api /path/to/docling/docling/cli/main.py \
+source_file="$VIRTUAL_ENV/lib/python3.11/site-packages/docling/cli/main.py"
+for target in api mcp; do
+  intpot to "$target" "$source_file" --tool convert \
+    --callback-policy exclusive-informational --recover-helpers \
+    --source-binding HtmlImageFetchMode --source-binding _log \
+    --source-binding chart_extraction_preset_ids --source-binding err_console \
+    --source-binding export_documents --source-binding vlm_preset_ids \
+    --output "doc_${target}.py" || break
+done
+```
+
+### Refusal controls
+
+Without these options:
+
+```bash
+intpot to api "$source_file" \
   --tool convert --output converted-api.py
-intpot to mcp /path/to/docling/docling/cli/main.py \
+intpot to mcp "$source_file" \
   --tool convert --output converted-mcp.py
 ```
 
@@ -121,8 +141,8 @@ Both return exit 1 with callback refusal identifying `convert.show_external_plug
 The driver also repeats both commands with `--callback-policy exclusive-informational`
 and separate destinations. On Python 3.11, all three callbacks now pass the opt-in
 source checks, including the local table printer inside the plugin callback.
-Neither CLI attempt writes a file: both still report missing bindings. The Python
-driver now names six globals instead of eleven. The generated servers still import
+Callback policy alone leaves missing bindings and writes no file. The CLI and
+Python recipes now name six globals instead of eleven. Both servers still import
 all eleven from the installed command module:
 
 - `recover_helpers=True` finds `_expand_from_formats`, `_is_office_lock_file`,

@@ -143,3 +143,40 @@ def blocked(value: str = typer.Option("", callback=validate)) -> None:
     assert call.is_error is False
     assert call.structured_content == {"result": "useful"}
     assert "blocked" not in namespace
+
+
+def test_public_cli_package_bindings(tmp_path):
+    package = tmp_path / "binding_floor"
+    package.mkdir()
+    (package / "__init__.py").write_text("")
+    source = package / "commands.py"
+    source.write_text("""import typer
+app = typer.Typer()
+prefix = list(['hello '])
+suffix = list(['!'])
+labels = dict(name='world')
+def label():
+    return labels['name']
+@app.command()
+def greet():
+    typer.echo(prefix[0] + label() + suffix[0])
+""")
+    args = ["to", "mcp", str(source), "--tool", "greet"]
+    assert runner.invoke(app, args).exit_code == 1
+    result = runner.invoke(
+        app,
+        [
+            *args,
+            "--source-binding",
+            "prefix",
+            "--source-binding",
+            "suffix",
+            "--recover-helpers",
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    namespace: dict[str, Any] = {}
+    exec(result.stdout, namespace)
+    call = asyncio.run(namespace["mcp"].call_tool("greet", {}))
+    assert not call.is_error
+    assert call.structured_content == {"result": "hello world!"}
