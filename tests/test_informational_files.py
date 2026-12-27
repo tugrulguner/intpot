@@ -152,6 +152,66 @@ def export(source: str, output: Path):
     asyncio.run(run())
 
 
+def test_recover_parameter_enum(tmp_source, monkeypatch):
+    from dataclasses import replace
+    from enum import Enum
+
+    from fastapi.testclient import TestClient
+    from fastmcp import Client
+
+    from intpot.converter import MissingBindingError
+
+    path = tmp_source("""from enum import Enum
+import typer
+app = typer.Typer()
+class Mode(str, Enum):
+    ON = 'on'
+    OFF = 'off'
+@app.command()
+def render(mode: Mode):
+    typer.echo('yes' if mode is Mode.ON else 'no')
+""")
+    (path.parent / "__init__.py").write_text("")
+    app = intpot.load(path)
+    module = sys.modules[app.app.registered_commands[0].callback.__module__]
+    assert CliRunner().invoke(app.app, ["on"]).output.strip() == "yes"
+    with pytest.raises(MissingBindingError, match="Mode"):
+        app.to_api()
+    bound = app.with_source_bindings(module, recover_helpers=True)
+    explicit = app.with_source_bindings(module, "Mode", recover_helpers=True)
+    assert bound.to_api() == explicit.to_api()
+    api = bound.write(path.parent / "generated.py", "api")
+    with TestClient(runpy.run_path(str(api))["app"]) as client:
+        assert client.post("/render", json="on").json() == {"result": "yes"}
+        assert client.post("/render", json="bad").status_code == 422
+    server = bound.write(path.parent / "consumer.py", "mcp")
+
+    async def run():
+        async with Client(runpy.run_path(str(server))["mcp"]) as client:
+            result = await client.call_tool("render", {"mode": "on"})
+            assert result.content[0].text == "yes"
+
+    asyncio.run(run())
+    tool = app.schema.tools[0]
+    param = tool.parameters[0]
+    assert param.string_enum is not None
+    copied = replace(param, string_enum=replace(param.string_enum))
+    detached = app.select("render")
+    detached.__dict__["schema"] = replace(
+        app.schema, tools=(replace(tool, parameters=(copied,)),)
+    )
+    with pytest.raises(ValueError):
+        detached.with_source_bindings(module, recover_helpers=True)
+    replacement = Enum(
+        "Mode", {"ON": "on", "OFF": "off"}, type=str, module=module.__name__
+    )
+    monkeypatch.setattr(module, "Mode", replacement)
+    with pytest.raises((TypeError, ValueError)):
+        app.with_source_bindings(module, recover_helpers=True)
+    with pytest.raises(TypeError, match="identity"):
+        bound.to_api()
+
+
 def test_recover_package_helpers(tmp_source, monkeypatch):
     from fastapi.testclient import TestClient
     from fastmcp import Client

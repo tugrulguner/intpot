@@ -118,7 +118,7 @@ source_file="$VIRTUAL_ENV/lib/python3.11/site-packages/docling/cli/main.py"
 for target in api mcp; do
   intpot to "$target" "$source_file" --tool convert \
     --callback-policy exclusive-informational --recover-helpers \
-    --source-binding HtmlImageFetchMode --source-binding _log \
+    --source-binding _log \
     --source-binding chart_extraction_preset_ids --source-binding err_console \
     --source-binding export_documents --source-binding vlm_preset_ids \
     --output "doc_${target}.py" || break
@@ -142,16 +142,19 @@ The driver also repeats both commands with `--callback-policy exclusive-informat
 and separate destinations. On Python 3.11, all three callbacks now pass the opt-in
 source checks, including the local table printer inside the plugin callback.
 Callback policy alone leaves missing bindings and writes no file. The CLI and
-Python recipes now name six globals instead of eleven. Both servers still import
+Python recipes now name five globals instead of eleven. Both servers still import
 all eleven from the installed command module:
 
 - `recover_helpers=True` finds `_expand_from_formats`, `_is_office_lock_file`,
   `_iter_input_paths_from_directory`, `_require_local_model_stack` and
   `_resolve_asr_options`. These are plain module functions. Importing them keeps
   their original dependencies rather than copying their bodies into the server.
-- `HtmlImageFetchMode` is a class. `_log` and `err_console` are initialized objects.
+- The `html_image_fetch` parameter already identifies `HtmlImageFetchMode`.
+  Recovery checks the live class and its members before importing it for the
+  command body. This does not infer unrelated classes from their names.
+- `_log` and `err_console` are initialized objects.
   `chart_extraction_preset_ids` and `vlm_preset_ids` are computed lists.
-  `export_documents` has defaults including `ChunkerType.HYBRID`. These six
+  `export_documents` has defaults including `ChunkerType.HYBRID`. These five
   remain explicit in `BINDINGS`.
 
 ```python

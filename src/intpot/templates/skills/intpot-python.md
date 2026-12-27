@@ -229,7 +229,10 @@ for selected local HTML exports, not full Docling conversion or filesystem safet
 
 Unreleased checkout only: `app.with_source_bindings(module, *names, recover_helpers=True)`
 also imports unambiguous, source-verified top-level functions without decorators
-or defaults. It does not infer classes or runtime values. This is an opt-in to
+or defaults. It can reuse an inspected string-enum parameter type if the same
+command module still exports that exact class with unchanged members. Serialized
+metadata alone is insufficient. Other classes and runtime values remain explicit.
+This is an opt-in to
 import trusted package code, not a guarantee about its side effects.
 The unreleased `to api` and `to mcp` equivalents use one packaged file, one
 `--tool`, repeatable `--source-binding NAME` and optional `--recover-helpers`.
