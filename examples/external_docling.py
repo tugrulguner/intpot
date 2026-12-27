@@ -322,7 +322,7 @@ def run(checkout: Path, output: Path) -> dict[str, Any]:
                 str(intpot),
                 "to",
                 target,
-                str(source / "cli" / "main.py"),
+                str(installed / "cli" / "main.py"),
                 "--tool",
                 "convert",
             ]
@@ -357,6 +357,23 @@ def run(checkout: Path, output: Path) -> dict[str, Any]:
                 raise RuntimeError(
                     f"Unexpected {name} conversion result: {code}: {error}"
                 )
+            destination = output / f"doc_{target}.py"
+            flags = [arg for item in BINDINGS for arg in ("--source-binding", item)]
+            code = command(
+                f"bound-{target}",
+                [
+                    *args,
+                    "--callback-policy",
+                    "exclusive-informational",
+                    "--recover-helpers",
+                    *flags,
+                    "--output",
+                    str(destination),
+                ],
+                destination,
+            )
+            if code or not destination.is_file():
+                raise RuntimeError(f"CLI conversion failed: see bound-{target}.stderr")
         report["informational_conversion_blockers"] = policy_blockers
         report["first_conversion_blocker"] = (
             "Three CLI parameter callbacks refused before writes; enum collection inspection now succeeds"
@@ -386,8 +403,13 @@ def verify_consumers(output: Path, report: dict[str, Any]) -> None:
     bound = selected.with_source_bindings(
         module, *BINDINGS, recover_helpers=True, callback_policy=policy
     )
-    api = bound.write(output / "doc_api.py", "api", callback_policy=policy)
-    mcp = bound.write(output / "doc_mcp.py", "mcp", callback_policy=policy)
+    api = output / "doc_api.py"
+    mcp = output / "doc_mcp.py"
+    if api.read_text() != bound.to_api(callback_policy=policy):
+        raise RuntimeError("CLI API output differs from Python conversion")
+    if mcp.read_text() != bound.to_mcp(callback_policy=policy):
+        raise RuntimeError("CLI MCP output differs from Python conversion")
+    report["cli_matches_python"] = True
     original = selected.schema.tools[0].source_imports
     added = bound.schema.tools[0].source_imports[len(original) :]
     report["source_bindings"] = [line.split()[-1] for line in added]
