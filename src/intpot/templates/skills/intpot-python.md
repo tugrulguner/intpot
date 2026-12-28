@@ -231,9 +231,10 @@ Unreleased checkout only: `app.with_source_bindings(module, *names, recover_help
 also imports unambiguous, source-verified top-level functions without decorators
 or defaults. It can reuse an inspected string-enum parameter type if the same
 command module still exports that exact class with unchanged members. Serialized
-metadata alone is insufficient. Other classes and runtime values remain explicit.
-This is an opt-in to
-import trusted package code, not a guarantee about its side effects.
+metadata alone is insufficient. A direct `log = logging.getLogger(__name__)`
+assignment also qualifies if the binding is the registered module logger.
+Other runtime values remain explicit. This imports trusted package code and
+does not guarantee anything about its side effects.
 The unreleased `to api` and `to mcp` equivalents use one packaged file, one
 `--tool`, repeatable `--source-binding NAME` and optional `--recover-helpers`.
 

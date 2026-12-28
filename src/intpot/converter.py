@@ -735,7 +735,8 @@ class IntpotApp:
 
         Pass recover_helpers=True to also import verified module-level functions
         without decorators or defaults and reuse the command module's captured
-        string-enum parameter types. Other names require explicit selection.
+        string-enum parameter types and registered logging.getLogger(__name__)
+        loggers. Other names require explicit selection.
         The policy is used for assessment only. Generation still requires its
         own opt-in. Imports run the installed package, not a copy of its state.
         """

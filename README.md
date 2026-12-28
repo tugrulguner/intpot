@@ -368,8 +368,8 @@ Imports execute package code. A failed batch can still leave valid exports on di
 
 In this checkout only (unreleased), `recover_helpers=True` on `with_source_bindings`
 finds five plain functions without decorators or defaults and reuses the command
-module’s `HtmlImageFetchMode` enum already verified for a parameter. You still
-name the other five globals. To generate either server, use `intpot to api`
+module’s `HtmlImageFetchMode` enum and registered `logging.getLogger(__name__)`
+logger. You still name four globals. To generate either server, use `intpot to api`
 or `intpot to mcp` with one `--tool`, `--recover-helpers` and a `--source-binding NAME`
 for each remaining global. These flags are unreleased. Callback policy stays separate.
 
