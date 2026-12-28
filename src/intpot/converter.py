@@ -734,7 +734,8 @@ class IntpotApp:
         """Import missing globals from one trusted CLI package.
 
         Pass recover_helpers=True to also import verified module-level functions
-        without decorators or defaults. Other names require explicit selection.
+        without decorators or defaults and reuse the command module's captured
+        string-enum parameter types. Other names require explicit selection.
         The policy is used for assessment only. Generation still requires its
         own opt-in. Imports run the installed package, not a copy of its state.
         """
@@ -793,7 +794,17 @@ class IntpotApp:
         )
         if recover_helpers:
             candidates = {n for n in eligible if _identifier(n)} - set(names)
-            names += tuple(sorted(verified_package_helpers(fn, candidates)))
+            recovered = verified_package_helpers(fn, candidates)
+            for parameter in tool.parameters:
+                spec = parameter.string_enum
+                if (
+                    spec is not None
+                    and spec.module == owner
+                    and spec.name in candidates
+                    and spec.matches_capture(namespace.get(spec.name))
+                ):
+                    recovered.add(spec.name)
+            names += tuple(sorted(recovered))
         if not names or len(set(names)) != len(names) or not set(names) <= eligible:
             raise ValueError("Expected distinct CLI globals missing on both targets")
         imports = tuple(f"from {owner} import {name}" for name in names)
