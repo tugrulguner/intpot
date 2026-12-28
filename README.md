@@ -367,9 +367,10 @@ globals from the trusted installed package and opts into informational callbacks
 Imports execute package code. A failed batch can still leave valid exports on disk.
 
 In this checkout only (unreleased), `recover_helpers=True` on `with_source_bindings`
-finds five plain functions without decorators or defaults and reuses the command
+finds six functions, including `export_documents` with verified literal and
+string-enum defaults. It also reuses the command
 module’s `HtmlImageFetchMode` enum and registered `logging.getLogger(__name__)`
-logger. You still name four globals. To generate either server, use `intpot to api`
+logger. You still name three globals. To generate either server, use `intpot to api`
 or `intpot to mcp` with one `--tool`, `--recover-helpers` and a `--source-binding NAME`
 for each remaining global. These flags are unreleased. Callback policy stays separate.
 

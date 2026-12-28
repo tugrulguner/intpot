@@ -357,8 +357,9 @@ live-versus-ejected parity remain separate executable test families.
       and MCP with explicit package imports and informational callback handling.
       The unreleased CLI can generate both servers with one `--tool`, repeated
       `--source-binding NAME` and `--recover-helpers` from a trusted package file.
-      Recovery reuses the verified `HtmlImageFetchMode` parameter type and the
-      registered module logger, leaving four explicit imports.
+      Recovery reuses the verified `HtmlImageFetchMode` parameter type, the
+      registered module logger and `export_documents` with checked literal and
+      enum defaults, leaving three explicit imports.
       This is not general enum/model or full-application conversion.
 
 
