@@ -163,12 +163,14 @@ These server-local paths do not provide uploads, access control or isolation.
 The unreleased source checkout adds `recover_helpers=True` to `with_source_bindings`.
 It finds five plain functions and reuses `HtmlImageFetchMode` from a command
 parameter. The same module must still export the exact string enum captured
-during inspection with unchanged members. Other classes, functions with defaults
-or decorators and computed values still need explicit imports.
+during inspection with unchanged members. Recovery also recognizes a direct
+`_log = logging.getLogger(__name__)` assignment if the object is the registered
+module logger. Custom loggers, functions with defaults or decorators and other
+computed values still need explicit imports.
 
 In the same unreleased checkout, use `intpot to api` or `intpot to mcp` on one
 trusted CLI package file with exactly one `--tool NAME`. Repeat `--source-binding NAME`
-for the globals you reviewed, or use `--recover-helpers` for verified functions and parameter enums, or
+for the globals you reviewed, or use `--recover-helpers` for verified functions, parameter enums and module loggers, or
 combine both. These options do not enable callbacks. The Docling recipe also needs
 `--callback-policy exclusive-informational`. Any remaining missing bindings stop
 generation before a file is written.

@@ -152,6 +152,80 @@ def export(source: str, output: Path):
     asyncio.run(run())
 
 
+def test_recover_module_logger(tmp_source, monkeypatch, caplog):
+    import logging
+
+    from fastapi.testclient import TestClient
+    from fastmcp import Client
+
+    from intpot.converter import MissingBindingError
+
+    path = tmp_source("""import logging
+import typer
+app = typer.Typer()
+audit = logging.getLogger(__name__)
+@app.command()
+def render(text: str):
+    audit.warning('received %s', text)
+    typer.echo(text)
+""")
+    (path.parent / "__init__.py").write_text("")
+    app = intpot.load(path)
+    module = sys.modules[app.app.registered_commands[0].callback.__module__]
+    with pytest.raises(MissingBindingError, match="audit"):
+        app.to_api()
+    assert CliRunner().invoke(app.app, ["native"]).exit_code == 0
+    bound = app.with_source_bindings(module, recover_helpers=True)
+    web = runpy.run_path(str(bound.write(path.parent / "web.py", "api")))
+    server = runpy.run_path(str(bound.write(path.parent / "server.py", "mcp")))
+    assert web["audit"] is server["audit"] is module.audit
+    with TestClient(web["app"]) as client:
+        assert client.post("/render", json="http").json() == {"result": "http"}
+
+    async def run():
+        async with Client(server["mcp"]) as client:
+            result = await client.call_tool("render", {"text": "mcp"})
+            assert result.content[0].text == "mcp"
+
+    asyncio.run(run())
+    assert [r.getMessage() for r in caplog.records if r.name == module.__name__] == [
+        "received native",
+        "received http",
+        "received mcp",
+    ]
+    monkeypatch.setattr(module, "audit", logging.Logger(module.__name__))
+    with pytest.raises(ValueError):
+        app.with_source_bindings(module, recover_helpers=True)
+
+
+@pytest.mark.parametrize(
+    "declaration",
+    [
+        "audit = logging.getLogger('other')",
+        "audit = logging.Logger(__name__)",
+        "if True: audit = logging.getLogger(__name__)",
+        "audit = logging.getLogger(__name__)\nif False: audit = None",
+        "factory = logging.getLogger\naudit = factory(__name__)",
+        "audit = logging.getLogger(__name__)\nif False: logging = None",
+    ],
+)
+def test_ambiguous_logger_stays_explicit(tmp_source, declaration):
+    path = tmp_source(f"""import logging
+import typer
+app = typer.Typer()
+{declaration}
+@app.command()
+def show():
+    typer.echo(audit.name)
+""")
+    (path.parent / "__init__.py").write_text("")
+    app = intpot.load(path)
+    module = sys.modules[app.app.registered_commands[0].callback.__module__]
+    with pytest.raises(ValueError, match="distinct CLI globals"):
+        app.with_source_bindings(module, recover_helpers=True)
+    assert app.with_source_bindings(module, "audit").to_api()
+
+
 def test_recover_parameter_enum(tmp_source, monkeypatch):
     from dataclasses import replace
     from enum import Enum

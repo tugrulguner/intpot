@@ -8,9 +8,11 @@ from __future__ import annotations
 
 import ast
 import hashlib
+import logging
 import sys
 import tokenize
 import types
+from collections import Counter
 from pathlib import Path
 from typing import Any
 
@@ -21,36 +23,76 @@ def callable_source_metadata(fn: Any) -> dict[str, Any]:
     return {"source_location": location, "source_digest": digest}
 
 
+def _module_logger_targets(
+    tree: ast.Module, command: types.FunctionType, names: set[str]
+) -> set[str]:
+    """Recognize only a registered logger, without calling the source factory."""
+    namespace = command.__globals__
+    owner = namespace.get("__name__")
+    if type(owner) is not str or namespace.get("logging") is not logging:
+        return set()
+    targets: set[str] = set()
+    imported = False
+    for statement in tree.body:
+        if isinstance(statement, ast.Import):
+            imported |= any(
+                alias.name == "logging" and alias.asname is None
+                for alias in statement.names
+            )
+        if not imported or not isinstance(statement, ast.Assign):
+            continue
+        match statement:
+            case ast.Assign(
+                targets=[ast.Name(id=name)],
+                value=ast.Call(
+                    func=ast.Attribute(value=ast.Name(id="logging"), attr="getLogger"),
+                    args=[ast.Name(id="__name__")],
+                    keywords=[],
+                ),
+            ) if name in names:
+                value = namespace.get(name)
+                if (
+                    type(value) is logging.Logger
+                    and value.name == owner
+                    and logging.Logger.manager.loggerDict.get(owner) is value
+                ):
+                    targets.add(name)
+    return targets
+
+
 def verified_package_helpers(command: types.FunctionType, names: set[str]) -> set[str]:
-    """Select plain package functions for opt-in import, never inline their state."""
+    """Select plain functions and module loggers for opt-in package imports."""
     location, digest = _verified_callable_source(command)
     if location is None:
         return set()
     tree = ast.parse(Path(location[0]).read_bytes())
     # Count even conditional definitions and nested writes conservatively.
-    ambiguous: set[str] = set()
+    writes: Counter[str] = Counter()
     definitions: dict[str, ast.FunctionDef] = {}
     for node in ast.walk(tree):
-        if isinstance(node, ast.FunctionDef) and node.name not in definitions:
-            definitions[node.name] = node
-        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-            ambiguous.add(node.name)
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            writes[node.name] += 1
+            if isinstance(node, ast.FunctionDef):
+                definitions[node.name] = node
         elif isinstance(node, ast.Name) and not isinstance(node.ctx, ast.Load):
-            ambiguous.add(node.id)
+            writes[node.id] += 1
         elif isinstance(node, ast.alias):
             if node.name == "*":
                 return set()
-            ambiguous.add(node.asname or node.name.split(".")[0])
+            writes[node.asname or node.name.split(".")[0]] += 1
         elif (
             isinstance(node, (ast.ExceptHandler, ast.MatchAs, ast.MatchStar))
             and node.name
         ):
-            ambiguous.add(node.name)
+            writes[node.name] += 1
         elif isinstance(node, ast.MatchMapping) and node.rest:
-            ambiguous.add(node.rest)
+            writes[node.rest] += 1
 
-    helpers = set()
-    for name in names - ambiguous:
+    unique = {name for name in names if writes[name] == 1}
+    helpers: set[str] = set()
+    if writes["logging"] == 1 and not writes["__name__"]:
+        helpers.update(_module_logger_targets(tree, command, unique))
+    for name in unique:
         node = definitions.get(name)
         value = command.__globals__.get(name)
         if (

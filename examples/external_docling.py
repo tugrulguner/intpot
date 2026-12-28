@@ -36,7 +36,6 @@ HTML = """<!doctype html>
 
 
 BINDINGS = (
-    "_log",
     "chart_extraction_preset_ids",
     "err_console",
     "export_documents",
@@ -417,7 +416,10 @@ def verify_consumers(output: Path, report: dict[str, Any]) -> None:
     if "HtmlImageFetchMode" not in recovered:
         raise RuntimeError("Missing recovered image-fetch parameter enum")
     report["recovered_enums"] = ["HtmlImageFetchMode"]
-    report["recovered_helpers"] = sorted(recovered - {"HtmlImageFetchMode"})
+    if "_log" not in recovered:
+        raise RuntimeError("Missing recovered module logger")
+    report["recovered_loggers"] = ["_log"]
+    report["recovered_helpers"] = sorted(recovered - {"HtmlImageFetchMode", "_log"})
     report["consumers"] = []
 
     def cases(target: str):
