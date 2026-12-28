@@ -17,6 +17,8 @@ from intpot.core.inspectors._utils import (
 )
 from intpot.core.inspectors.base import BaseInspector
 from intpot.core.models import _SENTINEL, ParameterInfo, ParamSource, ToolInfo
+from intpot.core.numeric_ranges import api_numeric_range
+from intpot.core.provenance import inspected_callable_metadata
 
 _PATH_PARAM_RE = re.compile(r"\{(\w+)\}")
 
@@ -93,10 +95,14 @@ def _iter_api_routes(app: Any) -> Iterator[Any]:
             yield route
             return
 
-        effective_candidates: Any = getattr(route, "effective_candidates", None)
-        if not callable(effective_candidates):
+        # Newer FastAPI candidates are lazy placeholders. Ask the router for
+        # the resolved contexts so inclusion prefixes and dependencies survive.
+        children: Any = getattr(route, "effective_route_contexts", None)
+        if not callable(children):
+            children = getattr(route, "effective_candidates", None)
+        if not callable(children):
             return
-        for candidate in cast(Iterable[Any], effective_candidates()):
+        for candidate in cast(Iterable[Any], children()):
             yield from visit(candidate)
 
     for route in app.routes:
@@ -248,6 +254,7 @@ class APIInspector(BaseInspector):
                         default=default,
                         description=desc,
                         param_source=param_source,
+                        **api_numeric_range(field_info, type_str, default),
                         interface_name=(
                             parameter_interface_name
                             if isinstance(parameter_interface_name, str)
@@ -269,6 +276,7 @@ class APIInspector(BaseInspector):
                     http_method=http_method,
                     function_body=extract_function_body(endpoint),
                     source_imports=extract_source_imports(endpoint),
+                    **inspected_callable_metadata(endpoint),
                     is_async=asyncio.iscoroutinefunction(endpoint),
                     route_path=route_path,
                     operation_id=getattr(route, "operation_id", None),

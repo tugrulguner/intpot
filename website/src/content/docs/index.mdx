@@ -3,6 +3,8 @@ title: Python CLI, API, and MCP Interface Framework
 description: Define typed Python tools once, then serve or convert them across CLI, FastAPI, and MCP interfaces.
 template: splash
 ---
+import CreatorSocials from '../../components/CreatorSocials.astro';
+
 
 import { Image } from 'astro:assets';
 import intpotImage from '../../assets/intpot_image.webp';
@@ -18,7 +20,8 @@ import intpotImage from '../../assets/intpot_image.webp';
       <a class="framework-action secondary" href="/project/roadmap/">Roadmap</a>
       <a class="framework-action tertiary" href="https://github.com/tugrulguner/intpot" target="_blank" rel="noopener">GitHub <span aria-hidden="true">↗</span></a>
     </nav>
-    <a class="creator-attribution" href="https://tugrul.modepot.io/">Created by Tugrul Guner</a>
+    <p class="feedback-action"><a class="framework-action secondary" href="https://github.com/tugrulguner/intpot/issues/new?title=Website%20feedback&body=Page%3A%20https%3A%2F%2Fintpot.modepot.io%2F%0A%0ADescription%3A%20" target="_blank" rel="noopener noreferrer" aria-label="Feedback or issue (opens GitHub in a new tab)">Feedback / issue ↗</a></p>
+    <div class="creator-row"><a class="creator-attribution" href="https://tugrul.modepot.io/">Created by Tugrul Guner</a><CreatorSocials /></div>
   </div>
   <figure class="framework-art">
     <Image src={intpotImage} alt="Intpot turns typed Python tools into CLI, HTTP API, or MCP interfaces." width={1200} height={900} />
@@ -41,6 +44,15 @@ import intpotImage from '../../assets/intpot_image.webp';
   <p class="demo-boundary"><strong>Browser-local preview.</strong> A bounded JavaScript preview—not Python execution, a live Intpot server, or a model call.</p>
 </section>
 
+## How Intpot connects both workflows
+
+Conversion and ejection use the immutable `ApplicationSchema` with `ToolSchema` records. Inspectors and registrations retain `ToolInfo` compatibility metadata; live serving keeps the registered callables. The overview is conceptual, not a literal execution trace. These interfaces can be used by people or by agents when their host supports them; CLI, HTTP, and MCP are not reserved for a particular kind of user.
+
+<figure class="supporting-diagram">
+  <a href="/intpot-flow.png?v=canonical-schema-2" target="_blank" rel="noopener"><img src="/intpot-flow.png?v=canonical-schema-2" alt="Two Intpot workflows meet at the canonical ApplicationSchema: registered Python tools are served or ejected as CLI, API, or MCP interfaces; existing Typer, FastAPI, or FastMCP apps are inspected and converted to standalone code." loading="lazy" /></a>
+  <figcaption>Intpot's shared schema connects app registration and framework conversion. <a href="/intpot-flow.png?v=canonical-schema-2">Open the full-size diagram</a>.</figcaption>
+</figure>
+
 ## One definition, three ways to run
 
 Register typed Python functions with `@app.tool()`. Intpot keeps behavior in one place and serves it through a Typer CLI, FastAPI, or FastMCP interface. Existing apps can also be converted across all six Typer, FastAPI, and FastMCP directions.
@@ -61,6 +73,15 @@ intpot serve app.py --cli
 intpot serve app.py --api
 intpot serve app.py --mcp
 ```
+
+## Inspect conversion before writing output
+
+<figure class="supporting-diagram">
+  <a href="/intpot-assessment.png" target="_blank" rel="noopener"><img src="/intpot-assessment.png" alt="Intpot inspects an application, checks bindings per target, and either generates supported standalone code or reports a missing name before any output writes." width="2000" height="1380" loading="lazy" /></a>
+  <figcaption>Conceptual converter flow. Inspection remains available; scaffold permission cannot bypass missing-binding refusal. <a href="/intpot-assessment.png">Open the full-size assessment diagram</a>.</figcaption>
+</figure>
+
+The supported subset produces standalone framework code. Known missing body, eager-definition or string/postponed annotation bindings refuse before output writes. Static name checks do not evaluate types or recover arbitrary classes; source detection imports trusted code. Live `App` serving is a separate path. [Read the boundaries and runnable example](/conversion-boundaries/).
 
 ## Explore the interface playground
 

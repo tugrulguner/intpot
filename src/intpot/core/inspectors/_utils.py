@@ -4,8 +4,13 @@ from __future__ import annotations
 
 import ast
 import inspect
+import io
+import sys
 import textwrap
+import tokenize
 import types
+from importlib.util import resolve_name
+from pathlib import Path
 from typing import Any, Union, get_args, get_origin
 
 
@@ -114,6 +119,63 @@ def _split_aliases(
     return split
 
 
+def _conditional_import_matches(
+    node: ast.stmt, bound_name: str, namespace: dict[str, Any]
+) -> bool:
+    """Verify a candidate against already-loaded objects, without importing code."""
+    if bound_name not in namespace:
+        return False
+    if isinstance(node, ast.Import):
+        alias = node.names[0]
+        module_name = alias.name if alias.asname else alias.name.split(".")[0]
+        module = sys.modules.get(module_name)
+        return module is not None and namespace[bound_name] is module
+    if isinstance(node, ast.ImportFrom):
+        module_name = node.module or ""
+        if node.level:
+            package = namespace.get("__package__")
+            if not isinstance(package, str) or not package:
+                return False
+            try:
+                module_name = resolve_name("." * node.level + module_name, package)
+            except ImportError:
+                return False
+        module = sys.modules.get(module_name)
+        if module is not None:
+            exports = vars(module)
+            name = node.names[0].name
+            return name in exports and namespace[bound_name] is exports[name]
+    return False
+
+
+def _callable_source(fn: Any) -> str:
+    try:
+        return inspect.getsource(fn)
+    except OSError:
+        fn = inspect.unwrap(fn)
+        if not isinstance(fn, types.FunctionType):
+            raise
+        code = fn.__code__
+        data = Path(code.co_filename).read_bytes()
+        try:
+            tokenize.detect_encoding(io.BytesIO(data).readline)
+        except SyntaxError:
+            # CPython may accept a coding cookie with non-UTF-8 comments that
+            # linecache (and thus inspect) cannot decode. Parse the bytes instead.
+            tree = ast.parse(data, filename=code.co_filename)
+            matches = [
+                node
+                for node in ast.walk(tree)
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+                and node.name == code.co_name
+                and min([node.lineno, *(item.lineno for item in node.decorator_list)])
+                == code.co_firstlineno
+            ]
+            if len(matches) == 1:
+                return ast.unparse(matches[0])
+        raise
+
+
 def extract_source_imports(fn: Any) -> list[str]:
     """Extract imports from the source file that are referenced in the function body.
 
@@ -128,25 +190,56 @@ def extract_source_imports(fn: Any) -> list[str]:
         return []
 
     try:
-        with open(source_file) as f:
-            module_source = f.read()
-        module_tree = ast.parse(module_source)
+        module_tree = ast.parse(Path(source_file).read_bytes(), filename=source_file)
     except (OSError, SyntaxError):
         return []
 
     # One entry per bound name, so a statement importing several names can be
     # kept for one and dropped for another.
     import_nodes: list[tuple[ast.stmt, str]] = []
-    for node in module_tree.body:
-        if isinstance(node, (ast.Import, ast.ImportFrom)):
-            import_nodes.extend(_split_aliases(node))
+    namespace = getattr(fn, "__globals__", {})
+
+    def collect(statements: list[ast.stmt], conditional: bool = False) -> None:
+        for node in statements:
+            if isinstance(node, (ast.Import, ast.ImportFrom)):
+                for split, bound in _split_aliases(node):
+                    if conditional and not _conditional_import_matches(
+                        split, bound, namespace
+                    ):
+                        continue
+                    if isinstance(split, ast.ImportFrom) and split.level:
+                        if not _conditional_import_matches(split, bound, namespace):
+                            continue
+                        package = namespace.get("__package__")
+                        if not isinstance(package, str) or not package:
+                            continue
+                        try:
+                            absolute = resolve_name(
+                                "." * split.level + (split.module or ""), package
+                            )
+                        except ImportError:
+                            continue
+                        split.module = absolute
+                        split.level = 0
+                    import_nodes.append((split, bound))
+            elif isinstance(node, ast.If):
+                collect(node.body, True)
+                collect(node.orelse, True)
+            elif isinstance(node, (ast.Try, ast.TryStar)):
+                collect(node.body, True)
+                for handler in node.handlers:
+                    collect(handler.body, True)
+                collect(node.orelse, True)
+                collect(node.finalbody, True)
+
+    collect(module_tree.body)
 
     if not import_nodes:
         return []
 
     # Parse the function body to collect all Name references
     try:
-        fn_source = textwrap.dedent(inspect.getsource(fn))
+        fn_source = textwrap.dedent(_callable_source(fn))
         fn_tree = ast.parse(fn_source)
     except (OSError, TypeError, SyntaxError):
         return []
@@ -232,6 +325,13 @@ def _annotation_names(annotation: ast.AST, *, parse_strings: bool = True) -> set
     return names
 
 
+def extract_support_definitions(fn: Any) -> list[str]:
+    """Recover a bounded source closure from the callable's owning module."""
+    from intpot.core.inspectors._support import extract_support_definitions as recover
+
+    return recover(fn)
+
+
 def extract_function_body(fn: Any) -> str | None:
     """Extract the body of a function, skipping the def line and docstring.
 
@@ -239,8 +339,8 @@ def extract_function_body(fn: Any) -> str | None:
     the source cannot be retrieved (e.g. dynamically generated functions).
     """
     try:
-        source = inspect.getsource(fn)
-    except (OSError, TypeError):
+        source = _callable_source(fn)
+    except (OSError, TypeError, SyntaxError):
         return None
 
     try:
@@ -259,9 +359,13 @@ def extract_function_body(fn: Any) -> str | None:
 
     # Find the first real statement, skipping a leading docstring
     first_stmt = func_node.body[0]
-    if isinstance(first_stmt, ast.Expr) and isinstance(first_stmt.value, ast.Constant):
+    if (
+        isinstance(first_stmt, ast.Expr)
+        and isinstance(first_stmt.value, ast.Constant)
+        and isinstance(first_stmt.value.value, str)
+    ):
         if len(func_node.body) <= 1:
-            return None  # Only a docstring, no real body
+            return "pass"  # A docstring-only function is a deliberate no-op
         first_stmt = func_node.body[1]
 
     line_index = first_stmt.lineno - 1  # lineno is 1-indexed

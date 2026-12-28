@@ -10,6 +10,190 @@ release assembles them here — run `make changelog-draft` to preview them.
 
 <!-- towncrier release notes start -->
 
+## [0.18.0] - 2026-12-25
+
+### Added
+
+- Added a runnable example that signs PDFs with disposable test certificates and compares pdfly signature verification across the native CLI, generated HTTP and stdio MCP interfaces.
+- Convert optional Typer positional string lists declared as `list[str] | None = typer.Argument(None)` to HTTP and MCP, preserving omission, order and duplicates. The pdfly `cat` example demonstrates explicit file output.
+- Convert required variadic Typer path arguments to nonempty arrays for HTTP and MCP. Handlers receive server-local `Path` objects in input order, including repeated paths.
+- Opt into per-request text capture with `app.capture_stdout()` for CLI commands that forward scalar arguments to a single installed module helper. Generated HTTP and MCP servers return the printed text without redirecting the server's stdout.
+- Selected CLI commands can explicitly import missing globals from their original package and combine informational flags with file exports through HTTP and MCP.
+- Support ordinary importable `Enum` classes with distinct string values as scalar Typer choices, preserving member identity and defaults across generated CLI, HTTP and MCP interfaces.
+- The Docling example now checks multi-file and directory exports, filename collisions and missing inputs against native behavior through HTTP and MCP.
+- The Docling example now compares Markdown and CSV exports across CLI, HTTP and MCP, including files retained after a document fails to convert.
+- The opt-in `exclusive-informational` callback policy now accepts plain synchronous helper functions defined directly inside the active branch. Default callback refusal is unchanged.
+
+### Fixed
+
+- Source discovery now accepts Python files with a UTF-8 BOM or a declared source encoding. ([#274](https://github.com/tugrulguner/intpot/issues/274))
+- FastAPI inspection now discovers endpoints and dependencies in included routers when FastAPI defers route resolution.
+- Generated HTTP and MCP handlers now report failures for nonzero positional and keyword `typer.Exit` codes computed by CLI commands instead of returning an empty success.
+- Live Typer commands now preserve argument and option validation, callbacks and aliases without declaring annotated parameters twice.
+- Preserve scalar Typer `pathlib.Path` inputs and string path defaults in generated HTTP and MCP handlers instead of passing strings to filesystem methods. This does not replicate CLI filesystem validation.
+- The MCP and development extras now require patched docutils and filelock versions respectively, and the website uses patched selector and version-parsing dependencies.
+
+
+## [0.17.0] - 2026-11-28
+
+### Added
+
+- Convert ordinary bounded numeric CLI options and arguments with their types and inclusive validation preserved, backed by an executable order-quote conformance example; unsupported range semantics remain refused.
+- Convert qualified eager informational CLI callbacks to HTTP and MCP with the explicit exclusive-informational policy across Python and CLI workflows, preserving ordinary input validation and refusal of unsupported callbacks.
+- Preserve optional repeatable CLI string-enum options as typed HTTP/MCP arrays, retaining native defaults, element identity, order and duplicates while refusing unsupported collection shapes.
+- Preserve ordinary importable scalar CLI string-enum choices and defaults in generated interfaces, with native validation and a reproducible Docling baseline documenting remaining conversion barriers.
+- Preserve ordinary inclusive numeric validation when converting MCP tools to CLI and HTTP, with a runnable inventory-reservation conformance example and explicit refusal of unsupported numeric validation.
+- Preserve ordinary inclusive numeric validation when converting typed FastAPI parameters to CLI and MCP, with a runnable storage-cost conformance example and explicit refusal of unsupported numeric validation.
+- Select explicitly named tools for conversion with IntpotApp.select() or repeatable --tool flags, retaining selected-tool guards and verified conditional imports so independent commands can be converted without rewriting the source application.
+
+### Changed
+
+- Add runnable enum-export, selected-tool, informational conversion, and project-bootstrap examples, index capability coverage, and synchronize guides, release availability, and shipped skills.
+- Add six standalone CLI, HTTP and MCP application conversions, a runnable MCP stdio client, and copy-paste usage instructions; refresh the demo to regenerate and exercise the examples.
+
+### Fixed
+
+- Convert selected commands from ordinary flat Typer apps without inspecting unsupported sibling parameters, and preserve required MCP inputs declared after optional ones.
+- Load regular-package source files in their qualified package context so CLI conversions preserve relative imports without duplicate module execution.
+- Preserve ordinary CLI string-list arguments and optional repeatable options in generated interfaces, retaining native omission, order, duplicates, and required-argument cardinality with validation before command effects.
+- Preserve plain terminal CLI echo text through generated MCP tools so numeric results satisfy their declared output schema without disabling client validation.
+- Preserve successful silent CLI commands as valid empty-text MCP results without changing their file effects or disabling client validation. Retain the empty-text fallback when a suppressed context-manager exit exception interrupts a return and execution completes normally.
+- Prevent native Typer tree construction from evaluating unsupported parameter-callback annotation providers during inspection and conversion, including whole Annotated type aliases, argument callbacks and overridden command signatures.
+- Recognize framework applications constructed inside module-level conditional and try blocks, including optional-CLI applications, without treating function or class bodies as module startup.
+- Recover verified relative imports from normally imported package applications so generated modules can run outside the original package context.
+- Restore inspection and conversion of Typer 0.29 applications without dropping typed parameters or bypassing callback refusal.
+- Run website checks and deployment with version-matched preinstalled Playwright browsers instead of fetching Ubuntu system packages on every run.
+
+### Security
+
+- Update the repository lockfiles to patched versions of dnspython, joserfc, OpenTelemetry API, and Astro. Existing consumer lockfiles need their own updates; Intpot's declared Python dependency minimums are unchanged.
+
+
+## [0.16.0] - 2026-10-29
+
+### Added
+
+- Missing-body-binding references can identify exact original identifier ranges when captured source fingerprints and retained bodies still match, while uncertain ranges remain unavailable and conversion refusals stay unchanged.
+
+
+## [0.15.0] - 2026-10-28
+
+### Added
+
+- Missing-binding diagnostic references include deterministic bounded dependency chains through emitted owned definitions, with unavailable paths kept explicit and conversion/refusal behavior unchanged.
+
+  The release interval also updates the development lock to Authlib 1.9.1 and dnspython 2.9.0 for security fixes. These lock-only changes do not raise declared dependency minimums or automatically upgrade existing consumer locks.
+
+
+## [0.14.0] - 2026-10-27
+
+### Added
+
+- Conversion diagnostics retain bounded verified tool/helper definition locations through schema adapters and JSON, while keeping unavailable and synthetic origins explicit and preserving refusal before writes.
+
+
+## [0.13.0] - 2026-10-26
+
+### Added
+
+- Conversion assessments now explain callback and FastAPI dependency refusals per affected target, including skipped binding analysis and route context.
+- Missing-binding assessments include generated-definition references, named corrective suggestions, and an explicit unavailable original-source location without changing refusal-before-write behavior.
+
+### Changed
+
+- The README and website illustrate target-specific conversion checks and refusal before writes with a supplementary diagram; the existing overview retains its artwork with the canonical schema label corrected.
+
+### Fixed
+
+- Converter assessment now detects missing forward-reference types nested in standard `collections.abc.Callable` annotations, including directly imported, aliased, and module-qualified forms.
+- The README places its conversion-assessment diagram beside the existing-app conversion workflow and groups binding/recovery diagnostics under conversion guarantees, before architecture, community and roadmap sections.
+
+
+## [0.12.0] - 2026-10-22
+
+### Fixed
+
+- Public conversion now reports missing global names in generated string/postponed annotations and refuses before writes, without evaluating annotations or bypassing the check through scaffold permission.
+- Repository lockfiles include patched MCP SDK, Vite, PostCSS selector parser and development virtualenv dependencies; public dependency minimums are unchanged, so existing consumer environments must update their own resolved dependencies.
+
+
+## [0.11.1] - 2026-10-21
+
+### Changed
+
+- Installed wheel and sdist packages are now checked in CI and before release for working CLI commands, shipped skills, and generated CLI, API, and MCP consumers.
+
+### Fixed
+
+- Add accessible social links and a product-specific feedback route to the Intpot website.
+- Conversion now refuses missing or late bindings in generated function decorators, defaults and eager annotations before writing output, while retaining per-target inspection diagnostics.
+- Correct the single-tool first-use CLI commands and distinguish them from multiple-tool subcommands.
+- Fixes the Intpot wordmark so its `int` prefix is off-white and its joined `pot` suffix is amber across the canonical lockup and social preview.
+- Keep a direct, clearly labeled Feedback action visible in compact navigation, while retaining ModePot in the menu and keeping feedback context limited to the canonical public page.
+- Keep personal GitHub, LinkedIn and X links beside the creator attribution with restrained text sizing instead of crowding project navigation.
+- Keep the Intpot site-header prefix neutral and its pot suffix flask amber in light and dark themes.
+- Preserve validated referring domains and direct visits in privacy-sanitized website analytics without retaining private URL queries or fragments.
+- The Markdown downloads index now describes its guides clearly, and each guide advertises its own Markdown export.
+
+
+## [0.11.0] - 2026-10-14
+
+### Added
+
+- Converters now recover a bounded closure of plain same-module helpers and immutable literal constants into standalone CLI, API, and MCP output, while retaining before-write refusal for unsupported state and ambiguous bindings.
+- Public conversion now diagnoses missing retained-body bindings per target and refuses before output writes, while inspection remains available and explicit scaffolds cannot bypass this guard.
+
+### Changed
+
+- Adds privacy-safe browser-local playground outcome events. The shared `playground_preview_started` / `playground_preview_completed` contract includes only bounded project, mode, result, failure class, and an ephemeral per-attempt correlation ID; it excludes request values and output. No library telemetry was added.
+- Clarify the roadmap's next milestone: scope-aware missing-binding diagnostics followed by executable same-module helper/constant recovery, with installed-artifact and generated-consumer verification gates.
+- Intpot's architecture diagram now appears on the website homepage and relevant reference pages, with an accessible description and full-size link.
+
+### Fixed
+
+- Sanitize website SDK URL and acquisition payloads, disable generic autocapture and unused flags, and add emitted-hook and real-SDK automatic navigation privacy regressions.
+
+
+## [0.10.0] - 2026-10-09
+
+### Added
+
+- Conversions now report and refuse tools whose function bodies cannot be recovered, with an explicit opt-in for `NotImplementedError` scaffolds.
+- The Intpot homepage includes a bounded browser-local greeting playground showing one function's CLI, HTTP, and MCP representations without running Python adapters.
+- The Intpot website provides product-owned documentation for the typed-tool workflow, supported interfaces, and conversion boundaries.
+- The browser playground now has a dedicated `/playground/` page and illustrates the shipped greeting function, including its optional `excited` flag and string return value.
+
+### Changed
+
+- Add a compact Intpot family mark for small-size brand and package contexts.
+- Add task-oriented build and conversion guides, schema and architecture references, and canonical Markdown downloads for deeper human and agent documentation.
+- Expose the source-generated project roadmap as a secondary action in the homepage hero.
+- Improved the documentation site's search, social-preview, structured-data, and AI-agent discovery metadata.
+- Instrument intpot.modepot.io with privacy-conscious shared ModePot PostHog page analytics.
+- Intpot's homepage now presents the canonical typed-tools promise, installation command, and browser-local playground boundary in a consistent landing-page flow.
+- Intpot’s homepage, documentation, and playground now share the ModePot family’s typography, neutral light/dark surfaces, header, and control styling.
+- Intpot’s site now keeps ModePot, GitHub, Community, and creator links visible in consistent desktop and compact navigation.
+- Prioritize inspectable conversion diagnostics and bounded same-module dependency recovery in the roadmap, with behavioral conformance and compatibility acceptance gates.
+- Replaced the crowded Intpot hero and social artwork with a minimal lockup built from the existing compact mark.
+- Standardized the README hero to 600px and added a visible link to the ModePot family.
+- The Intpot homepage and browser-local greeting playground share a gold-and-charcoal visual identity with a clearer, more compact hierarchy.
+- The Intpot playground now aligns its Code, Run, and Output panels and makes interface choices, output views, and the Run action easier to distinguish.
+- The Intpot playground pairs its typed Python definition with focused CLI, HTTP, and MCP request previews in a readable gold-and-charcoal workbench.
+- The README now links directly to Intpot's live quick start, playground, and reference docs.
+- The README prominently links to the project website beside the ModePot family link.
+- The browser playground keeps result, typed arguments, interface response, and request trace in one bounded, keyboard-navigable output inspector beside the request and source.
+- The website now explicitly loads documentation through Astro's glob content loader after the Astro upgrade.
+- The website now publishes revision-linked README and roadmap pages generated from repository sources.
+
+### Fixed
+
+- Correct ModePot links in the website and public agent metadata.
+- Expose editable CLI, HTTP API, and MCP request previews with independent validation, results, and typed-argument traces in the browser-local Intpot explorer.
+- Header controls, including social links and search, now meet the minimum target size and have a visible search boundary.
+- Refuse CLI-to-API/MCP conversion of parameter callbacks instead of silently dropping validation or transformation, while keeping callback metadata inspectable.
+- The Intpot playground now keeps requests and their results together and uses readable, theme-aware colors.
+
+
 ## [0.9.0] - 2026-09-28
 
 ### Added

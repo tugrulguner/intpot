@@ -1,7 +1,8 @@
 from __future__ import annotations
 
+import inspect
 from types import ModuleType
-from typing import Annotated, Any
+from typing import Annotated, Any, get_args, get_type_hints
 
 import typer
 from click import unstyle
@@ -20,7 +21,7 @@ from intpot.core.models import (
     ParamSource,
     SourceType,
 )
-from intpot.runtime import RegisteredTool
+from intpot.runtime import App, RegisteredTool
 from intpot.runtime_builders import build_fastapi_app, build_typer_app
 
 runner = CliRunner()
@@ -112,6 +113,77 @@ def test_fastapi_aliases_survive_inspection_live_serving_and_generation() -> Non
             "/customers?account_id=acct-1", headers={"trace_id": "trace-1"}
         )
         assert rejected.status_code == 422
+
+
+def _available(value: int) -> int:
+    if value == 4:
+        raise typer.BadParameter("unavailable")
+    return value + 10
+
+
+def test_live_cli_validates_before_calling_the_tool() -> None:
+    orders: list[tuple[int, int]] = []
+    source = typer.Typer()
+    app = App()
+
+    @source.command()
+    @app.tool()
+    def buy(
+        item: Annotated[int, typer.Argument(min=1)],
+        qty: Annotated[
+            int, typer.Option("--qty", "-q", min=1, max=5, callback=_available)
+        ] = 2,
+    ) -> None:
+        orders.append((item, qty))
+
+    [info] = CLIInspector().inspect(source)
+    inspected = build_typer_app("shop", [RegisteredTool(func=buy, info=info)])
+    live = build_typer_app("shop", app._tools)
+    for cli in (source, inspected, live):
+        orders.clear()
+        for args in (["1"], ["1", "--qty", "3"]):
+            result = runner.invoke(cli, args)
+            assert result.exit_code == 0, result.exception
+        for args in (["0"], ["1", "--qty", "0"], ["1", "--qty", "6"], ["1", "-q", "4"]):
+            assert runner.invoke(cli, args).exit_code == 2
+        assert orders == [(1, 12), (1, 13)]
+
+
+def test_live_cli_projects_each_typer_marker_once_without_mutating_source() -> None:
+    source = typer.Typer()
+
+    @source.command()
+    def greet(
+        name: Annotated[str, typer.Argument(), "keep"],
+        title: Annotated[str, typer.Option("--title", "-t")] = "Dr",
+    ) -> None:
+        print(f"{title} {name}")
+
+    [info] = CLIInspector().inspect(source)
+    original = dict(greet.__annotations__)
+    live = build_typer_app("greetings", [RegisteredTool(func=greet, info=info)])
+    callback = live.registered_commands[0].callback
+    assert callback is not None
+    hints = get_type_hints(callback, include_extras=True)
+    parameters = inspect.signature(callback).parameters
+    base, argument, extra = get_args(hints["name"])
+    assert base is str and isinstance(argument, typer.models.ArgumentInfo)
+    assert extra == "keep"
+    base, option = get_args(hints["title"])
+    assert base is str and isinstance(option, typer.models.OptionInfo)
+    assert hints["name"] == parameters["name"].annotation
+    assert hints["title"] == parameters["title"].annotation
+    assert parameters["name"].default is inspect.Parameter.empty
+    assert parameters["title"].default == "Dr"
+    assert greet.__annotations__ == original
+    for app in (source, live):
+        for args, expected in (
+            (["Lee"], "Dr Lee"),
+            (["Lee", "-t", "Prof"], "Prof Lee"),
+        ):
+            result = runner.invoke(app, args)
+            assert result.exit_code == 0, result.exception
+            assert result.output.strip() == expected
 
 
 def test_typer_option_aliases_survive_inspection_live_serving_and_generation() -> None:

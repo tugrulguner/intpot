@@ -19,6 +19,9 @@ from pathlib import Path
 from typing import Any, ClassVar
 from uuid import UUID
 
+from intpot.core.informational_callbacks import InformationalCallbackSpec
+from intpot.core.string_enums import StringEnumDefault, StringEnumSpec
+
 
 class SourceType(Enum):
     PYTHON = "python"
@@ -184,7 +187,7 @@ class _FrozenDict(Mapping[Any, Any]):
 
 def _freeze_default(value: Any) -> Any:
     """Detach and recursively freeze supported Python parameter defaults."""
-    if value is _SENTINEL:
+    if value is _SENTINEL or isinstance(value, StringEnumDefault):
         return value
     if isinstance(
         value,
@@ -325,6 +328,8 @@ def _json_tag(kind: str, **payload: Any) -> dict[str, Any]:
 
 def _json_default(value: Any) -> Any:
     """Normalize a frozen default into a deterministic JSON-compatible value."""
+    if isinstance(value, StringEnumDefault):
+        return _json_tag("string-enum", **value.to_dict())
     if isinstance(value, _FrozenBytearray):
         return _json_tag(
             "bytearray", base64=base64.b64encode(bytes(value)).decode("ascii")
@@ -441,6 +446,8 @@ def _source_default(value: Any, aliases: Mapping[str, str] | None = None) -> str
         value = _freeze_default(value)
     if value is _SENTINEL:
         raise TypeError("Required parameters do not have a source default")
+    if isinstance(value, StringEnumDefault):
+        return f"{value.enum.alias(aliases)}.{value.member}"
     if isinstance(value, _FrozenBytearray):
         return f"{aliases['builtins']}.bytearray({bytes(value)!r})"
     if isinstance(value, _FrozenDeque):
@@ -533,6 +540,8 @@ def _default_imports(value: Any, aliases: Mapping[str, str] | None = None) -> se
         value, (bytearray, deque, dict, list, tuple, set, frozenset, slice)
     ):
         value = _freeze_default(value)
+    if isinstance(value, StringEnumDefault):
+        return {value.enum.import_source(dict(aliases))}
     imports: set[str] = set()
     if isinstance(value, _FrozenBytearray):
         imports.add(f"import builtins as {aliases['builtins']}")
@@ -722,6 +731,57 @@ def _allocate_identifier(name: str, occupied: set[str]) -> str:
     return candidate
 
 
+def _validate_numeric_bounds(
+    type_annotation: str, minimum: Any, maximum: Any, default: Any
+) -> None:
+    for bound in (minimum, maximum):
+        if bound is not None and (
+            isinstance(bound, bool)
+            or not isinstance(bound, (int, float))
+            or (isinstance(bound, float) and not math.isfinite(bound))
+        ):
+            raise ValueError("numeric bounds must be finite numbers")
+    if minimum is not None or maximum is not None:
+        if type_annotation not in ("int", "float"):
+            raise ValueError("numeric bounds require int or float parameters")
+        if minimum is not None and maximum is not None and minimum > maximum:
+            raise ValueError("minimum must not exceed maximum")
+        if (
+            default is not _SENTINEL
+            and default is not None
+            and (
+                isinstance(default, bool)
+                or not isinstance(default, (int, float))
+                or (type_annotation == "int" and not isinstance(default, int))
+                or (isinstance(default, float) and not math.isfinite(default))
+                or (minimum is not None and default < minimum)
+                or (maximum is not None and default > maximum)
+            )
+        ):
+            raise ValueError("numeric default must satisfy its bounds")
+
+
+def _validate_minimum_items(annotation: str, minimum: int | None, default: Any) -> None:
+    if minimum is None:
+        return
+    if type(minimum) is not int or minimum != 1:
+        raise ValueError("minimum_items must be None or the supported minimum 1")
+    if annotation == "list[pathlib.Path]":
+        if default is not _SENTINEL:
+            raise ValueError("A variadic path list cannot have a default")
+        return
+    if annotation not in {"list[str]", "List[str]"}:
+        raise ValueError("minimum_items requires a plain string-list annotation")
+    if default is not _SENTINEL:
+        value = _thaw_default(default)
+        if (
+            type(value) is not list
+            or not value
+            or any(type(item) is not str for item in value)
+        ):
+            raise ValueError("String-list default must satisfy minimum_items")
+
+
 @dataclass
 class ParameterInfo:
     _source_binding_name: ClassVar[str | None] = None
@@ -735,8 +795,22 @@ class ParameterInfo:
     binding_name: str | None = None
     interface_name: str | None = None
     aliases: list[str] = field(default_factory=list)
+    unsupported_callback: bool = False
+    minimum: int | float | None = None
+    maximum: int | float | None = None
+    unsupported_numeric_range: bool = False
+    unsupported_api_numeric_range: bool = False
+    unsupported_mcp_numeric_range: bool = False
+    string_enum: StringEnumSpec | None = None
+    informational_callback: InformationalCallbackSpec | None = None
+    minimum_items: int | None = None
+    plain_cli_scalar: bool = False
 
     def __post_init__(self) -> None:
+        _validate_minimum_items(self.type_annotation, self.minimum_items, self.default)
+        _validate_numeric_bounds(
+            self.type_annotation, self.minimum, self.maximum, self.default
+        )
         source_name = self.name
         if self.binding_name is not None:
             _validate_binding_name(self.binding_name)
@@ -796,8 +870,29 @@ class ToolInfo:
     route_description: str | None = None
     route_tags: list[str] = field(default_factory=list)
     route_deprecated: bool | None = None
+    support_definitions: list[str] = field(default_factory=list)
+    source_location: tuple[str, int, int] | None = None
+    support_source_locations: dict[str, tuple[str, int, int]] = field(
+        default_factory=dict
+    )
+    source_digest: str | None = None
+    support_source_digests: dict[str, str] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
+        if self.source_digest is not None and (
+            not isinstance(self.source_digest, str)
+            or re.fullmatch(r"[0-9a-f]{64}", self.source_digest) is None
+        ):
+            raise ValueError("invalid source digest metadata")
+        for name, digest in self.support_source_digests.items():
+            if (
+                not isinstance(name, str)
+                or not name.isidentifier()
+                or keyword.iskeyword(name)
+                or not isinstance(digest, str)
+                or re.fullmatch(r"[0-9a-f]{64}", digest) is None
+            ):
+                raise ValueError("invalid support source digest metadata")
         canonical_name = sanitize_identifier(self.name)
         if self.interface_name is None and canonical_name != self.name:
             self.interface_name = self.name
@@ -836,8 +931,22 @@ class ParameterSchema:
     binding_name: str | None = None
     interface_name: str | None = None
     aliases: tuple[str, ...] = ()
+    unsupported_callback: bool = False
+    minimum: int | float | None = None
+    maximum: int | float | None = None
+    unsupported_numeric_range: bool = False
+    unsupported_api_numeric_range: bool = False
+    unsupported_mcp_numeric_range: bool = False
+    string_enum: StringEnumSpec | None = None
+    informational_callback: InformationalCallbackSpec | None = None
+    minimum_items: int | None = None
+    plain_cli_scalar: bool = False
 
     def __post_init__(self) -> None:
+        _validate_minimum_items(self.type_annotation, self.minimum_items, self.default)
+        _validate_numeric_bounds(
+            self.type_annotation, self.minimum, self.maximum, self.default
+        )
         source_name = self.name
         canonical_name = sanitize_identifier(source_name)
         if self.binding_name is not None:
@@ -850,7 +959,41 @@ class ParameterSchema:
         ):
             object.__setattr__(self, "binding_name", source_name)
         object.__setattr__(self, "name", canonical_name)
-        object.__setattr__(self, "default", _freeze_default(self.default))
+        if (
+            self.informational_callback is not None
+            and type(self.informational_callback) is not InformationalCallbackSpec
+        ):
+            raise TypeError(
+                "informational_callback must be immutable callback metadata"
+            )
+        frozen_default = _freeze_default(self.default)
+        if self.string_enum is not None:
+            if not isinstance(self.string_enum, StringEnumSpec):
+                raise TypeError("string_enum must be immutable StringEnumSpec metadata")
+            if self.default is not _SENTINEL and not (
+                (
+                    not self.string_enum.many
+                    and isinstance(self.default, StringEnumDefault)
+                    and self.default.enum == self.string_enum
+                )
+                or (
+                    self.default is None
+                    and (self.string_enum.nullable or self.string_enum.many)
+                )
+                or (
+                    self.string_enum.many
+                    and isinstance(frozen_default, _FrozenList)
+                    and all(
+                        isinstance(value, StringEnumDefault)
+                        and value.enum == self.string_enum
+                        for value in frozen_default
+                    )
+                )
+            ):
+                raise TypeError("Enum default must match its string_enum metadata")
+        elif isinstance(self.default, StringEnumDefault):
+            raise TypeError("Enum default requires string_enum metadata")
+        object.__setattr__(self, "default", frozen_default)
         object.__setattr__(self, "aliases", tuple(self.aliases))
 
     def __eq__(self, other: object) -> bool:
@@ -866,6 +1009,15 @@ class ParameterSchema:
             self.binding_name,
             self.interface_name,
             self.aliases,
+            self.unsupported_callback,
+            self.minimum,
+            self.maximum,
+            self.unsupported_numeric_range,
+            self.unsupported_api_numeric_range,
+            self.unsupported_mcp_numeric_range,
+            self.string_enum,
+            self.informational_callback,
+            self.minimum_items,
         ) == (
             other.name,
             other.type_annotation,
@@ -876,6 +1028,15 @@ class ParameterSchema:
             other.binding_name,
             other.interface_name,
             other.aliases,
+            other.unsupported_callback,
+            other.minimum,
+            other.maximum,
+            other.unsupported_numeric_range,
+            other.unsupported_api_numeric_range,
+            other.unsupported_mcp_numeric_range,
+            other.string_enum,
+            other.informational_callback,
+            other.minimum_items,
         )
 
     def __hash__(self) -> int:
@@ -890,6 +1051,15 @@ class ParameterSchema:
                 self.binding_name,
                 self.interface_name,
                 self.aliases,
+                self.unsupported_callback,
+                self.minimum,
+                self.maximum,
+                self.unsupported_numeric_range,
+                self.unsupported_api_numeric_range,
+                self.unsupported_mcp_numeric_range,
+                self.string_enum,
+                self.informational_callback,
+                self.minimum_items,
             )
         )
 
@@ -905,6 +1075,16 @@ class ParameterSchema:
             binding_name=parameter.binding_name,
             interface_name=parameter.interface_name,
             aliases=tuple(parameter.aliases),
+            unsupported_callback=parameter.unsupported_callback,
+            minimum=parameter.minimum,
+            maximum=parameter.maximum,
+            unsupported_numeric_range=parameter.unsupported_numeric_range,
+            unsupported_api_numeric_range=parameter.unsupported_api_numeric_range,
+            unsupported_mcp_numeric_range=parameter.unsupported_mcp_numeric_range,
+            string_enum=parameter.string_enum,
+            informational_callback=parameter.informational_callback,
+            minimum_items=parameter.minimum_items,
+            plain_cli_scalar=parameter.plain_cli_scalar,
         )
 
     @property
@@ -923,6 +1103,16 @@ class ParameterSchema:
             binding_name=self.binding_name,
             interface_name=self.interface_name,
             aliases=list(self.aliases),
+            unsupported_callback=self.unsupported_callback,
+            minimum=self.minimum,
+            maximum=self.maximum,
+            unsupported_numeric_range=self.unsupported_numeric_range,
+            unsupported_api_numeric_range=self.unsupported_api_numeric_range,
+            unsupported_mcp_numeric_range=self.unsupported_mcp_numeric_range,
+            string_enum=self.string_enum,
+            informational_callback=self.informational_callback,
+            minimum_items=self.minimum_items,
+            plain_cli_scalar=self.plain_cli_scalar,
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -940,6 +1130,24 @@ class ParameterSchema:
             data["interface_name"] = self.interface_name
         if self.aliases:
             data["aliases"] = list(self.aliases)
+        if self.unsupported_callback:
+            data["unsupported_callback"] = True
+        if self.minimum_items is not None:
+            data["minimum_items"] = self.minimum_items
+        if self.minimum is not None:
+            data["minimum"] = self.minimum
+        if self.maximum is not None:
+            data["maximum"] = self.maximum
+        if self.unsupported_numeric_range:
+            data["unsupported_numeric_range"] = True
+        if self.unsupported_api_numeric_range:
+            data["unsupported_api_numeric_range"] = True
+        if self.unsupported_mcp_numeric_range:
+            data["unsupported_mcp_numeric_range"] = True
+        if self.string_enum is not None:
+            data["string_enum"] = self.string_enum.to_dict()
+        if self.informational_callback is not None:
+            data["informational_callback"] = self.informational_callback.to_dict()
         if not self.required:
             data["default"] = _json_default(self.default)
         return data
@@ -965,8 +1173,83 @@ class ToolSchema:
     route_description: str | None = None
     route_tags: tuple[str, ...] = ()
     route_deprecated: bool | None = None
+    support_definitions: tuple[str, ...] = ()
+    source_location: tuple[str, int, int] | None = None
+    support_source_locations: tuple[tuple[str, tuple[str, int, int]], ...] = ()
+    source_digest: str | None = None
+    support_source_digests: tuple[tuple[str, str], ...] = ()
 
     def __post_init__(self) -> None:
+        def validate_digest(digest: Any) -> str:
+            if (
+                not isinstance(digest, str)
+                or re.fullmatch(r"[0-9a-f]{64}", digest) is None
+            ):
+                raise ValueError("invalid source digest metadata")
+            return digest
+
+        if self.source_digest is not None:
+            object.__setattr__(
+                self, "source_digest", validate_digest(self.source_digest)
+            )
+
+        def validate(location: Any) -> tuple[str, int, int]:
+            if not isinstance(location, (tuple, list)) or len(location) != 3:
+                raise ValueError(
+                    "source location must contain path, line, and end_line"
+                )
+            path, line, end_line = location
+            if (
+                not isinstance(path, str)
+                or not path
+                or type(line) is not int
+                or type(end_line) is not int
+                or line < 1
+                or end_line < line
+            ):
+                raise ValueError("invalid source location metadata")
+            return path, line, end_line
+
+        if self.source_location is not None:
+            object.__setattr__(self, "source_location", validate(self.source_location))
+        raw = (
+            self.support_source_locations.items()
+            if isinstance(self.support_source_locations, Mapping)
+            else self.support_source_locations
+        )
+        normalized_locations = tuple(
+            (name, validate(location)) for name, location in raw
+        )
+        if any(
+            not isinstance(name, str)
+            or not name.isidentifier()
+            or keyword.iskeyword(name)
+            for name, _ in normalized_locations
+        ) or len({name for name, _ in normalized_locations}) != len(
+            normalized_locations
+        ):
+            raise ValueError("invalid support source location names")
+        object.__setattr__(
+            self, "support_source_locations", tuple(sorted(normalized_locations))
+        )
+        raw_digests = (
+            self.support_source_digests.items()
+            if isinstance(self.support_source_digests, Mapping)
+            else self.support_source_digests
+        )
+        normalized_digests = tuple(
+            (name, validate_digest(digest)) for name, digest in raw_digests
+        )
+        if any(
+            not isinstance(name, str)
+            or not name.isidentifier()
+            or keyword.iskeyword(name)
+            for name, _ in normalized_digests
+        ) or len({name for name, _ in normalized_digests}) != len(normalized_digests):
+            raise ValueError("invalid support source digest names")
+        object.__setattr__(
+            self, "support_source_digests", tuple(sorted(normalized_digests))
+        )
         canonical_name = sanitize_identifier(self.name)
         if self.interface_name is None and canonical_name != self.name:
             object.__setattr__(self, "interface_name", self.name)
@@ -990,6 +1273,7 @@ class ToolSchema:
         object.__setattr__(self, "route_tags", tuple(self.route_tags))
         object.__setattr__(self, "dependencies", tuple(self.dependencies))
         object.__setattr__(self, "source_imports", tuple(self.source_imports))
+        object.__setattr__(self, "support_definitions", tuple(self.support_definitions))
 
     @classmethod
     def from_info(cls, tool: ToolInfo) -> ToolSchema:
@@ -1009,6 +1293,13 @@ class ToolSchema:
             route_deprecated=tool.route_deprecated,
             dependencies=tuple(tool.dependencies),
             source_imports=tuple(tool.source_imports),
+            support_definitions=tuple(tool.support_definitions),
+            source_location=tool.source_location,
+            support_source_locations=tuple(
+                sorted(tool.support_source_locations.items())
+            ),
+            source_digest=tool.source_digest,
+            support_source_digests=tuple(sorted(tool.support_source_digests.items())),
             interface_name=tool.interface_name,
         )
 
@@ -1030,6 +1321,11 @@ class ToolSchema:
             route_deprecated=self.route_deprecated,
             dependencies=list(self.dependencies),
             source_imports=list(self.source_imports),
+            support_definitions=list(self.support_definitions),
+            source_location=self.source_location,
+            support_source_locations=dict(self.support_source_locations),
+            source_digest=self.source_digest,
+            support_source_digests=dict(self.support_source_digests),
             interface_name=self.interface_name,
         )
 
@@ -1051,7 +1347,43 @@ class ToolSchema:
             "route_deprecated": self.route_deprecated,
             "dependencies": list(self.dependencies),
             "source_imports": list(self.source_imports),
+            **(
+                {"support_definitions": list(self.support_definitions)}
+                if self.support_definitions
+                else {}
+            ),
             "interface_name": self.interface_name,
+            **(
+                {
+                    "support_source_locations": {
+                        name: {"path": loc[0], "line": loc[1], "end_line": loc[2]}
+                        for name, loc in self.support_source_locations
+                    }
+                }
+                if self.support_source_locations
+                else {}
+            ),
+            **(
+                {
+                    "source_location": {
+                        "path": self.source_location[0],
+                        "line": self.source_location[1],
+                        "end_line": self.source_location[2],
+                    }
+                }
+                if self.source_location is not None
+                else {}
+            ),
+            **(
+                {"source_digest": self.source_digest}
+                if self.source_digest is not None
+                else {}
+            ),
+            **(
+                {"support_source_digests": dict(self.support_source_digests)}
+                if self.support_source_digests
+                else {}
+            ),
         }
 
 
@@ -1064,9 +1396,20 @@ class ApplicationSchema:
     tools: tuple[ToolSchema, ...]
     source_path: Path | None = None
     target_type: SourceType | None = None
+    callback_policy: str | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "tools", tuple(self.tools))
+        if self.callback_policy is not None:
+            if (
+                type(self.callback_policy) is not str
+                or self.callback_policy != "exclusive-informational"
+            ):
+                raise ValueError("Unknown callback policy")
+            if self.source_type != SourceType.CLI or self.target_type == SourceType.CLI:
+                raise ValueError(
+                    "Informational callback policy requires CLI-to-API/MCP conversion"
+                )
 
     @classmethod
     def from_tools(
@@ -1089,7 +1432,15 @@ class ApplicationSchema:
 
     def to_tools(self) -> list[ToolInfo]:
         """Return detached mutable models for backwards-compatible consumers."""
-        return [tool.to_info() for tool in self.tools]
+        tools = [tool.to_info() for tool in self.tools]
+        if self.callback_policy is not None:
+            # Legacy lists cannot carry application-level execution policy. Fail
+            # closed rather than silently emit an ordinary callback-free route.
+            for tool in tools:
+                for parameter in tool.parameters:
+                    if parameter.informational_callback is not None:
+                        parameter.unsupported_callback = True
+        return tools
 
     def to_dict(self) -> dict[str, Any]:
         """Return a transparent, JSON-compatible view of the compiled app."""
@@ -1099,4 +1450,9 @@ class ApplicationSchema:
             "source_path": str(self.source_path) if self.source_path else None,
             "target_type": self.target_type.value if self.target_type else None,
             "tools": [tool.to_dict() for tool in self.tools],
+            **(
+                {"callback_policy": self.callback_policy}
+                if self.callback_policy is not None
+                else {}
+            ),
         }

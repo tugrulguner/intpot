@@ -24,6 +24,7 @@ from intpot.core.models import (
     ToolInfo,
     sanitize_identifier,
 )
+from intpot.core.provenance import callable_source_metadata
 from intpot.core.transforms import bind_global_name
 
 
@@ -59,6 +60,14 @@ def _copy_tool_info(info: ToolInfo) -> ToolInfo:
                 binding_name=parameter.binding_name,
                 interface_name=parameter.interface_name,
                 aliases=list(parameter.aliases),
+                minimum=parameter.minimum,
+                maximum=parameter.maximum,
+                unsupported_numeric_range=parameter.unsupported_numeric_range,
+                unsupported_api_numeric_range=parameter.unsupported_api_numeric_range,
+                unsupported_mcp_numeric_range=parameter.unsupported_mcp_numeric_range,
+                string_enum=parameter.string_enum,
+                informational_callback=parameter.informational_callback,
+                minimum_items=parameter.minimum_items,
             )
             for parameter in info.parameters
         ],
@@ -74,6 +83,10 @@ def _copy_tool_info(info: ToolInfo) -> ToolInfo:
         route_deprecated=info.route_deprecated,
         dependencies=list(info.dependencies),
         source_imports=list(info.source_imports),
+        source_location=info.source_location,
+        support_source_locations=dict(info.support_source_locations),
+        source_digest=info.source_digest,
+        support_source_digests=dict(info.support_source_digests),
         interface_name=info.interface_name,
     )
 
@@ -308,6 +321,7 @@ def _build_tool_info(
         is_async=is_async,
         function_body=function_body,
         source_imports=source_imports,
+        **callable_source_metadata(func),
     )
 
 

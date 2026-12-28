@@ -38,8 +38,10 @@ The decorator registers the original callable and captures its name, docstring, 
 ## Run the real CLI
 
 ```sh
-intpot serve app.py --cli -- greet Ada --excited
+intpot serve app.py --cli -- Ada --excited
 ```
+
+This app has one tool, so Typer takes `Ada` directly, without a `greet` subcommand. The command prints `Hello, Ada!`. Apps with multiple tools use a tool-name subcommand, as in the [README example](https://github.com/tugrulguner/intpot#write-once-serve-everywhere).
 
 The separator passes arguments to the generated Typer command when they could otherwise be interpreted by Intpot. This invokes the registered function; do not run untrusted application modules merely to inspect them.
 
@@ -91,6 +93,27 @@ A successful conversion only establishes that Intpot generated source. For each 
 - **Import-time exception:** detection imports the file. Put command-line startup under `if __name__ == "__main__":` and avoid import-time side effects.
 - **Port unavailable:** choose an unused local port and pass `--port`.
 - **Conversion rejects FastAPI dependencies:** see [conversion boundaries](/conversion-boundaries/); dependencies cannot be safely mapped to CLI/MCP.
+
+## Try the conversion examples
+
+These teaching scripts use conversion features that require Intpot v0.17.0 or later.
+Run them from a source checkout with Python 3.11 and all extras:
+
+```sh
+uv sync --all-extras --locked --python 3.11
+uv run --no-sync python examples/convert_enum_export.py --output-dir generated/enum
+uv run --no-sync python examples/convert_selected_tools.py --output-dir generated/selected
+uv run --no-sync python examples/convert_informational.py --output-dir generated/info
+```
+
+Run these from the repository root. Each script uses the public Python API and writes
+standalone HTTP and MCP servers. The [runnable example guide](https://github.com/tugrulguner/intpot/blob/main/examples/README.md)
+shows the source applications, loopback HTTP commands, and `call_converted_mcp.py`
+stdio calls, including package dependencies and rejection cases. These are teaching
+applications; the separate conformance drivers check their behavior. Informational
+conversion explicitly requests the bounded callback policy; default and unqualified
+callbacks still refuse. Keep the original source package available to generated enum
+and informational servers. Do not expose their filesystem paths publicly.
 
 ## Next steps
 

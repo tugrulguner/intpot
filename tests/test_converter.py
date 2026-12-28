@@ -268,8 +268,9 @@ def test_write_to_file_honors_encoding(tmp_path):
     # interpreter loads it through its own PEP 263 handling, and the command
     # it declares runs.
     module = _import_written_module(out)
-    result = CliRunner().invoke(module.app, ["greet", "World"])
-    assert result.exit_code == 0, result.exception
+    result = CliRunner().invoke(module.app, ["World"])
+    assert result.exit_code == 0, result.output
+    assert "Hello, World!" in result.output
 
 
 def test_write_to_file_writes_a_source_intpot_can_represent(tmp_path):
@@ -296,9 +297,9 @@ def test_write_to_file_writes_a_source_intpot_can_represent(tmp_path):
     assert out.read_bytes().isascii()
 
     module = _import_written_module(out)
-    result = CliRunner().invoke(module.app, ["greet", "World"])
-    assert result.exit_code == 0, result.exception
-    assert "greet called" in result.output
+    result = CliRunner().invoke(module.app, ["World"])
+    assert result.exit_code == 0, result.output
+    assert "Hello, World!" in result.output
 
 
 def test_write_rejects_an_encoding_python_cannot_load(tmp_path):
@@ -377,8 +378,8 @@ def test_write_refuses_a_destination_created_while_it_generates(tmp_path, monkey
     app = intpot.load(mcp)
     generate = app.to_cli
 
-    def generate_into_a_race():
-        code = generate()
+    def generate_into_a_race(*args, **kwargs):
+        code = generate(*args, **kwargs)
         out.write_text("another writer got here first", encoding="utf-8")
         return code
 
@@ -407,3 +408,30 @@ def test_write_invalid_target():
 def test_unknown_instance():
     with pytest.raises(DetectionError, match="Unrecognized"):
         intpot.load(42)
+
+
+def _format_helper_greeting(name: str) -> str:
+    return f"Hi, {name}!"
+
+
+def test_write_cli_with_recovered_helper_runs_in_non_utf8_encodings(tmp_path):
+    """Generated CLI with a recovered helper function runs when written in ASCII or Latin-1."""
+    from fastmcp import FastMCP
+
+    mcp = FastMCP("helper-demo")
+
+    @mcp.tool()
+    def greet(name: str) -> str:
+        """Greet someone using a helper."""
+        return _format_helper_greeting(name)
+
+    for enc, expected_header in (("ascii", "# -*- coding: ascii -*-"), ("latin-1", "# -*- coding: iso8859-1 -*-")):
+        out = tmp_path / enc / "cli_helper.py"
+        intpot.load(mcp).write(out, "cli", encoding=enc, overwrite=False)
+        assert out.read_text(encoding=enc).splitlines()[0] == expected_header
+        if enc == "ascii":
+            assert out.read_bytes().isascii()
+        module = _import_written_module(out)
+        result = CliRunner().invoke(module.app, ["World"])
+        assert result.exit_code == 0, result.output
+        assert "Hi, World!" in result.output

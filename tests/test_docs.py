@@ -25,6 +25,23 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 _GENERATED_FLAGS = {"--help", "--install-completion", "--show-completion"}
 
 
+@pytest.mark.parametrize(
+    "path",
+    [
+        "README.md",
+        "src/intpot/templates/skills/intpot-cli.md",
+        "src/intpot/templates/skills/intpot-python.md",
+        "website/src/content/docs/conversion-boundaries.md",
+    ],
+)
+def test_annotation_diagnostics_release_availability(path):
+    text = (REPO_ROOT / path).read_text()
+    assert "String/postponed annotation bindings (v0.12.0)" in text
+    assert "**Availability:** requires v0.12.0 or newer." in text
+    assert "Until v0.12.0 is available from your package index" not in text
+    assert "String/postponed annotation bindings (unreleased)" not in text
+
+
 def _cli_flags() -> list[tuple[str, str]]:
     """Every long option the CLI exposes, as (command path, flag)."""
     found: list[tuple[str, str]] = []
@@ -179,3 +196,46 @@ def test_docs_reference_only_paths_that_exist(doc: str, token: str) -> None:
     pytest.fail(
         f"{doc} references `{token}`, which git does not know about under {tried}"
     )
+
+
+@pytest.mark.parametrize(
+    ("doc", "command", "expected"),
+    [
+        (
+            "website/src/content/docs/quickstart/index.mdx",
+            "intpot serve app.py --cli -- Ada",
+            "Hello, Ada!",
+        ),
+        (
+            "website/src/content/docs/build-an-app.md",
+            "intpot serve app.py --cli -- Ada --excited",
+            "Hello, Ada!",
+        ),
+        (
+            "README.md",
+            "intpot serve app.py --cli greet World --greeting Hi",
+            "Hi, World!",
+        ),
+    ],
+)
+def test_documented_cli_runs_its_corresponding_declaration(
+    doc: str, command: str, expected: str, tmp_path: Path
+) -> None:
+    import shlex
+    import sys
+
+    text = (REPO_ROOT / doc).read_text()
+    assert command in text
+    declaration = re.search(r"```python\n(.*?)```", text, re.DOTALL)
+    assert declaration is not None
+    (tmp_path / "app.py").write_text(declaration.group(1))
+    result = subprocess.run(
+        [str(Path(sys.executable).with_name("intpot")), *shlex.split(command)[1:]],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert result.stdout.strip() == expected

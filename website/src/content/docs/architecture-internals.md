@@ -3,7 +3,12 @@ title: Architecture internals
 description: Follow Intpot's registration, detection, schema, projection, and code-generation data flow from the implementation.
 ---
 
-Intpot has two entry paths that converge on normalized tool metadata and target generators: an Intpot `App` registration path and a framework-app conversion path. The schema is an internal/public Python data model; generated source is the output boundary.
+Intpot has two entry paths that converge on normalized tool metadata and target generators: an Intpot `App` registration path and a framework-app conversion path. The schema is an internal/public Python data model; generated source is the output boundary. CLI, HTTP, and MCP are interfaces, not user categories; people or agents can use them according to their host environment.
+
+<figure class="supporting-diagram">
+  <a href="/intpot-flow.png?v=canonical-schema-2" target="_blank" rel="noopener"><img src="/intpot-flow.png?v=canonical-schema-2" alt="Two Intpot workflows meet at the canonical ApplicationSchema: registered Python tools are served or ejected as CLI, API, or MCP interfaces; existing Typer, FastAPI, or FastMCP apps are inspected and converted to standalone code." loading="lazy" /></a>
+  <figcaption>Shared schema, runtime and conversion paths. <a href="/intpot-flow.png?v=canonical-schema-2">Open the full-size diagram</a>.</figcaption>
+</figure>
 
 ## Define path: registration to live framework
 
@@ -16,6 +21,25 @@ The API server starts Uvicorn on the configured host and port. It defaults to `1
 For a source file, `core/detector.py` checks syntax and looks for module-level framework constructor assignments, then imports the Python module and identifies the live FastAPI, Typer, or FastMCP object. Import executes module-level statements; detection is not a sandbox. The inspectors under `core/inspectors/` read each framework's exposed commands, routes, or tools into compatibility `ToolInfo` records.
 
 `converter.compile_app()` compiles inspected values into immutable `ApplicationSchema`. `project_schema()` applies validation and transformations in `core/transforms.py` and `core/projections.py`: framework-specific parameter placement, aliases, and names are projected for the selected target. The target generator in `core/generators/` renders a Jinja template under `templates/*.j2`. CLI `intpot to ...` and Python `IntpotApp.to_*()` share this broad normalization/projection/generation pipeline; `App.eject()` uses the same target generators for Intpot-authored declarations.
+
+## Conditional informational workers (v0.17.0+)
+
+An explicit `callback_policy="exclusive-informational"` is retained on the immutable
+`ApplicationSchema`. Assessment, projection, direct API/MCP generation and writing
+share qualification rather than mutating the original parameter callback markers.
+The ordinary generated branch retains typed validation; a single qualified literal
+informational flag can exit before irrelevant business inputs are validated. Multiple
+active flags reject instead of inventing CLI token order.
+
+Generated informational handlers dispatch in bounded fresh workers, with request-owned
+output capture. They need the original source package and revalidate retained source
+identity. This is **not a sandbox**, a purity guarantee, or shared-state equivalence:
+trusted active callbacks can perform filesystem effects. Importing the source remains
+trusted Python. Registry preflight avoids evaluating parameter-callback `__annotate__`
+providers before native wrapper construction; provider-backed and opaque declarations
+retain refusal rather than being evaluated. The runnable adaptation is qualified on
+Python 3.11. Legacy tool lists cannot carry the
+application policy and restore refusal. See [the conversion contract](/conversion-boundaries/).
 
 ## Why the schema is immutable
 

@@ -1,8 +1,84 @@
 import { mkdirSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
 import { expect, test } from '@playwright/test';
 
 const evidence = process.env.PLAYGROUND_EVIDENCE_DIR ?? new URL('../../evidence/playground-refinement/intpot/', import.meta.url).pathname;
 mkdirSync(evidence, { recursive: true });
+
+test('analytics sends sanitized pageviews and no flag/acquisition leakage from a private URL', async ({ browser }) => {
+  const context = await browser.newContext({ userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36' });
+  await context.addInitScript(() => {
+    Object.defineProperty(navigator, 'webdriver', { get: () => false });
+    Object.defineProperty(navigator, 'userAgentData', { get: () => ({ brands: [{ brand: 'Chromium', version: '136' }, { brand: 'Google Chrome', version: '136' }, { brand: 'Not:A-Brand', version: '99' }], mobile: false, platform: 'macOS', getHighEntropyValues: async () => ({}), toJSON: () => ({}) }) });
+    localStorage.setItem('ph_phc_qXkp5FBQfrqHQwkqf3ys8iSoGoMYw2tpTHXGugXJhP8V_posthog', JSON.stringify({ distinct_id: 'privacy-test', '$device_id': 'privacy-test', '$referring_domain': 'ref.example', '$initial_utm_source': 'PERSISTED_SOURCE_SENTINEL', '$session_entry_utm_source': 'PERSISTED_SESSION_SOURCE_SENTINEL', '$session_entry_gclid': 'PERSISTED_SESSION_CLICK_SENTINEL' }));
+  });
+  const page = await context.newPage();
+  const requests: { url: string; body: string }[] = [];
+  const diagnostics: string[] = [];
+  page.on('console', (message) => diagnostics.push(`console:${message.type()}:${message.text()}`));
+  page.on('pageerror', (error) => diagnostics.push(`pageerror:${error.message}`));
+  page.on('requestfailed', (request) => diagnostics.push(`failed:${request.url()}:${request.failure()?.errorText}`));
+  page.on('response', (response) => diagnostics.push(`response:${response.status()}:${response.url()}`));
+  await page.route('https://**.i.posthog.com/**', async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (request.method() !== 'POST') {
+      requests.push({ url: request.url(), body: '' });
+      return route.continue();
+    }
+    const bytes = request.postDataBuffer() ?? Buffer.alloc(0);
+    const body = bytes[0] === 0x1f && bytes[1] === 0x8b ? gunzipSync(bytes).toString('utf8') : bytes.toString('utf8');
+    requests.push({ url: request.url(), body });
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({}) });
+  });
+  await page.goto('/playground/?utm_source=SOURCE_SENTINEL&gclid=CLICK_SENTINEL#HASH_SENTINEL', { referer: 'https://ref.example/path?ref=REF_SENTINEL#REF_HASH' });
+  await page.waitForFunction(() => (window as any).posthog?.__loaded === true);
+  const runtime = await page.evaluate(() => { const ph = (window as any).posthog; return { pageview: ph.config.capture_pageview, pageleave: ph.config.capture_pageleave, recording: ph.config.disable_session_recording, optOut: ph.has_opted_out_capturing(), botFilter: ph.config.opt_out_useragent_filter }; });
+  expect(runtime).toMatchObject({ pageview: true, pageleave: true, recording: true, optOut: false, botFilter: false });
+  await expect.poll(() => {
+    const events = requests.flatMap(({ body }) => { try { const parsed = JSON.parse(body); return Array.isArray(parsed.batch) ? parsed.batch : [parsed]; } catch { return []; } });
+    return events.filter((event: any) => event.event === '$pageview' && event.properties?.['$current_url']?.endsWith('/playground/')).length;
+  }, { timeout: 15000 }).toBeGreaterThan(0);
+  await page.getByLabel('Editable interface request').fill('greet ANALYTICS_INPUT_SENTINEL');
+  await page.getByRole('button', { name: /Run local preview/ }).click();
+  await expect(page.locator('#computed')).toHaveText('Hello, ANALYTICS_INPUT_SENTINEL');
+  await expect.poll(() => {
+    const events = requests.flatMap(({ body }) => { try { const parsed = JSON.parse(body); return Array.isArray(parsed.batch) ? parsed.batch : Array.isArray(parsed) ? parsed : [parsed]; } catch { return []; } });
+    return events.filter((event: any) => event.event === 'playground_preview_started' || event.event === 'playground_preview_completed').length;
+  }, { timeout: 15000 }).toBe(2);
+  const outcomeEvents = requests.flatMap(({ body }) => { try { const parsed = JSON.parse(body); return Array.isArray(parsed.batch) ? parsed.batch : Array.isArray(parsed) ? parsed : [parsed]; } catch { return []; } }).filter((event: any) => event.event === 'playground_preview_started' || event.event === 'playground_preview_completed');
+  expect(outcomeEvents.map((event: any) => event.event)).toEqual(['playground_preview_started', 'playground_preview_completed']);
+  expect(outcomeEvents[0].properties).toMatchObject({ project: 'intpot', mode: 'CLI' });
+  expect(outcomeEvents[1].properties).toMatchObject({ project: 'intpot', mode: 'CLI', result: 'success' });
+  expect(outcomeEvents[0].properties.attempt_id).toBe(outcomeEvents[1].properties.attempt_id);
+  expect(requests.map(({ body }) => body).join('\\n')).not.toContain('ANALYTICS_INPUT_SENTINEL');
+  const buildLink = page.locator('main a[href="/build-an-app/"]').first();
+  await buildLink.click();
+  await expect(page).toHaveURL(/build-an-app/);
+  await expect.poll(() => {
+    const events = requests.flatMap(({ body }) => { try { const parsed = JSON.parse(body); return Array.isArray(parsed.batch) ? parsed.batch : [parsed]; } catch { return []; } });
+    return events.filter((event: any) => event.event === '$pageview' && event.properties?.['$current_url']?.endsWith('/build-an-app/')).length;
+  }, { timeout: 15000 }).toBeGreaterThan(0);
+  // `$pageleave` is emitted at a document lifecycle boundary, not every SPA route.
+  await page.route('https://lifecycle-departure.example/**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>departed</title>' }));
+  await page.goto('https://lifecycle-departure.example/');
+  await expect(page).toHaveTitle('departed');
+  await page.waitForTimeout(500);
+  const payloads = requests.map((request) => `${request.url}\n${request.body}`).join('\n');
+  for (const sentinel of ['SOURCE_SENTINEL','CLICK_SENTINEL','HASH_SENTINEL','REF_SENTINEL','REF_HASH','PERSISTED_SOURCE_SENTINEL','PERSISTED_SESSION_SOURCE_SENTINEL','PERSISTED_SESSION_CLICK_SENTINEL']) expect(payloads).not.toContain(sentinel);
+  expect(requests.some((request) => request.url.includes('/e/') || request.url.includes('/i/v0/e/')), diagnostics.join('\n')).toBe(true);
+  const events = requests.flatMap(({ body }) => { try { const parsed = JSON.parse(body); return Array.isArray(parsed.batch) ? parsed.batch : [parsed]; } catch { return []; } });
+  const names = events.map((event: any) => event.event);
+  expect(names.filter((name) => name === '$pageview').length).toBeGreaterThanOrEqual(2);
+  // Pageleave configuration is checked above; this test does not require or
+  // claim delivery of a pageleave event at the departure boundary.
+  expect(payloads).toContain(`http://127.0.0.1:${process.env.SITE_TEST_PORT ?? '4387'}/playground/`);
+  expect(payloads).toContain('https://ref.example/path');
+  // A surviving full referrer does not prove a bare referring domain survived.
+  expect(events.some((event: any) => event.event === '$pageview' && event.properties?.['$referring_domain'] === 'ref.example')).toBe(true);
+  expect(payloads).toContain(`http://127.0.0.1:${process.env.SITE_TEST_PORT ?? '4387'}/build-an-app/`);
+  expect(requests.every((request) => !request.url.includes('/flags'))).toBe(true);
+});
 
 test('output tabs share a 44px baseline and the active panel fits the inspector at every viewport', async ({ page }) => {
   for (const width of [1280, 768, 320]) {
@@ -123,6 +199,44 @@ test('long output scrolls inside one inspector and edits clear the selected trac
   await expect(page.locator('#trace')).toContainText('name="Edited"');
   await page.getByRole('button', { name: 'Reset', exact: true }).click();
   await expect(page.locator('#trace')).toHaveText('Choose a request and run its browser-local preview.');
+});
+
+test('throwing analytics at start and completion does not block a valid local preview', async ({ page }) => {
+  await page.goto('/playground/');
+  await page.evaluate(() => { (window as any).posthog = { capture: () => { throw new Error('analytics offline'); } }; });
+  await page.getByLabel('Editable interface request').fill('greet Grace');
+  await page.getByRole('button', { name: /Run local preview/ }).click();
+  await expect(page.locator('#computed')).toHaveText('Hello, Grace');
+});
+
+test('presentation failures produce one failed completion and never report success', async ({ page }) => {
+  await page.route('https://**.i.posthog.com/**', route => route.fulfill({ status: 200, body: '{}' }));
+  await page.goto('/playground/');
+  await page.evaluate(() => {
+    (window as any).__outcomeEvents = [];
+    (window as any).posthog = { capture: (event: string, properties: any) => (window as any).__outcomeEvents.push({ event, ...properties }) };
+    const trace = document.querySelector('#trace')!;
+    const original = trace.replaceChildren.bind(trace);
+    let calls = 0;
+    trace.replaceChildren = (...nodes: (Node | string)[]) => {
+      // First call clears stale output; second presents the computed result.
+      if (++calls === 2) throw new Error('presentation sentinel');
+      original(...nodes);
+    };
+  });
+  await page.getByRole('button', { name: /Run local preview/ }).click();
+  await expect(page.getByRole('alert')).toContainText('presentation sentinel');
+  await expect.poll(() => page.evaluate(() => (window as any).__outcomeEvents)).toHaveLength(2);
+  const completions = await page.evaluate(() => (window as any).__outcomeEvents.filter((event: any) => event.event === 'playground_preview_completed'));
+  expect(completions).toHaveLength(1);
+  expect(completions[0]).toMatchObject({ result: 'failed', failure_class: 'execution' });
+  await page.getByLabel('Editable interface request').fill('invalid command');
+  await page.getByRole('button', { name: /Run local preview/ }).click();
+  await expect(page.getByRole('alert')).toContainText('greet command');
+  const events = await page.evaluate(() => (window as any).__outcomeEvents);
+  expect(events).toHaveLength(4);
+  expect(events[3]).toMatchObject({ event: 'playground_preview_completed', result: 'rejected', failure_class: 'validation' });
+  expect(events[0].attempt_id).not.toBe(events[2].attempt_id);
 });
 
 test('bounded requests compute correct results, reject invalid requests safely, and reset', async ({ page }) => {
@@ -271,6 +385,8 @@ test('documentation guides navigate, expose stable anchors, and serve canonical 
     await expect(page).toHaveURL(/\/build-an-app\/$/);
     await expect(page.getByRole('heading', { name: 'Build and run an Intpot app', level: 1 })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Download this guide as Markdown' })).toHaveAttribute('href', '/downloads/build-an-app.md');
+    await expect(page.locator('head link[rel="alternate"][type="text/markdown"]')).toHaveAttribute('href', '/downloads/build-an-app.md');
+    await expect(page.locator('head link[rel="alternate"][href="/llms.txt"]')).toHaveCount(0);
     const download = await page.request.get('/downloads/build-an-app.md');
     expect(download.status()).toBe(200);
     expect(await download.text()).toContain('intpot serve app.py --api');
@@ -280,6 +396,44 @@ test('documentation guides navigate, expose stable anchors, and serve canonical 
     await expect(page.locator('a[href="/architecture-internals/"]').first()).toHaveAttribute('href', '/architecture-internals/');
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
     expect(overflow).toBe(true);
+  }
+});
+
+test('standalone Markdown downloads index is canonical, descriptive, crawlable, and useful', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto('/downloads/');
+  await expect(page).toHaveTitle('Intpot Markdown exports');
+  await expect(page.getByRole('heading', { name: 'Download Intpot guides as Markdown', level: 1 })).toBeVisible();
+  await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', /canonical Markdown/);
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://intpot.modepot.io/downloads/');
+  await expect(page.locator('meta[name="robots"]')).not.toHaveAttribute('content', /noindex/);
+  const main = page.getByRole('main');
+  for (const [name, label] of [['build-an-app', 'Build and run an Intpot app'], ['conversion-boundaries', 'Convert, inspect, and eject applications'], ['schema-reference', 'Schema and parameter reference'], ['architecture-internals', 'Architecture internals']]) {
+    const link = main.getByRole('link', { name: label });
+    await expect(link).toHaveAttribute('href', `/downloads/${name}.md`);
+    const response = await page.request.get(`/downloads/${name}.md`);
+    expect(response.status()).toBe(200);
+    expect(await response.text()).toContain('---');
+  }
+  await expect(main.getByRole('link', { name: /agent discovery map/i })).toHaveAttribute('href', '/llms.txt');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test('each guide advertises its own complete Markdown representation, not the discovery map', async ({ page }) => {
+  for (const [route, name, label] of [
+    ['/build-an-app/', 'build-an-app', 'Build and run an Intpot app'],
+    ['/conversion-boundaries/', 'conversion-boundaries', 'Convert, inspect, and eject applications'],
+    ['/schema-reference/', 'schema-reference', 'Schema and parameter reference'],
+    ['/architecture-internals/', 'architecture-internals', 'Architecture internals'],
+  ]) {
+    await page.goto(route);
+    const markdownPath = `/downloads/${name}.md`;
+    await expect(page.locator('head link[rel="alternate"][type="text/markdown"]')).toHaveAttribute('href', markdownPath);
+    await expect(page.locator('head link[rel="alternate"][href="/llms.txt"]')).toHaveCount(0);
+    await expect(page.getByRole('main').getByRole('link', { name: 'Download this guide as Markdown' })).toHaveAttribute('href', markdownPath);
+    const download = await page.request.get(markdownPath);
+    expect(download.status()).toBe(200);
+    expect(await download.text()).toContain(`title: ${label}`);
   }
 });
 

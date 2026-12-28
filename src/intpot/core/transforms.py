@@ -124,7 +124,12 @@ def transform_tools(
         t = copy.deepcopy(tool)
 
         if t.function_body:
-            t.function_body = _transform_body(t.function_body, source, target)
+            t.function_body = _transform_body(
+                t.function_body,
+                source,
+                target,
+                tuple(p.binding_name or p.name for p in t.parameters),
+            )
             if (
                 target == SourceType.API
                 and source != target
@@ -148,7 +153,12 @@ def transform_schema(
     for tool in schema.tools:
         function_body = tool.function_body
         if function_body:
-            function_body = _transform_body(function_body, schema.source_type, target)
+            function_body = _transform_body(
+                function_body,
+                schema.source_type,
+                target,
+                tuple(p.binding_name or p.name for p in tool.parameters),
+            )
             if (
                 target is SourceType.API
                 and schema.source_type is not target
@@ -202,13 +212,18 @@ def _target_return_type(
     return tool.return_type
 
 
-def _transform_body(body: str, source: SourceType, target: SourceType) -> str:
+def _transform_body(
+    body: str,
+    source: SourceType,
+    target: SourceType,
+    parameter_names: Sequence[str] = (),
+) -> str:
     """Transform function body between framework conventions."""
     if source == target:
         return body
 
     if source == SourceType.CLI:
-        return _from_cli(body, target)
+        return _from_cli(body, target, parameter_names)
     if source == SourceType.MCP:
         return _from_mcp(body, target)
     if source == SourceType.API:
@@ -247,7 +262,38 @@ def _returns_the_last_thing_it_prints(tree: ast.Module) -> bool:
     return bool(tree.body) and tree.body[-1] is echoes[0]
 
 
-def _from_cli(body: str, target: SourceType) -> str:
+def _mcp_terminal_echo(tree: ast.Module, parameter_names: Sequence[str]) -> ast.Module:
+    """Keep the plain terminal echo's text consistent with its MCP str schema."""
+    statement = tree.body[-1]
+    assert isinstance(statement, ast.Expr) and isinstance(statement.value, ast.Call)
+    call = statement.value
+    occupied = set(parameter_names)
+    occupied.update(node.id for node in ast.walk(tree) if isinstance(node, ast.Name))
+    occupied.update(node.arg for node in ast.walk(tree) if isinstance(node, ast.arg))
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Global, ast.Nonlocal)):
+            occupied.update(node.names)
+    aliases = []
+    for base in ("_intpot_echo_builtins", "_intpot_echo_value"):
+        while base in occupied:
+            base += "_"
+        occupied.add(base)
+        aliases.append(base)
+    module, value = aliases
+    replacement = ast.parse(
+        f"import builtins as {module}\n{value} = None\n"
+        f"return '' if {value} is None else {module}.str({value})"
+    ).body
+    assignment = replacement[1]
+    assert isinstance(assignment, ast.Assign)
+    assignment.value = call.args[0] if call.args else ast.Constant(value="")
+    tree.body[-1:] = replacement
+    return tree
+
+
+def _from_cli(
+    body: str, target: SourceType, parameter_names: Sequence[str] = ()
+) -> str:
     """Transform CLI body: typer.echo(X) → return X (MCP/API)."""
     try:
         tree = ast.parse(body)
@@ -256,6 +302,8 @@ def _from_cli(body: str, target: SourceType) -> str:
 
     if _echo_statements(tree) and not _returns_the_last_thing_it_prints(tree):
         new_tree = _accumulate_echoes(tree)
+    elif target == SourceType.MCP and _returns_the_last_thing_it_prints(tree):
+        new_tree = _mcp_terminal_echo(tree, parameter_names)
     else:
         transformer = _TyperEchoToReturn()
         new_tree = transformer.visit(tree)
@@ -264,9 +312,40 @@ def _from_cli(body: str, target: SourceType) -> str:
     # Also remove typer.Exit raises → convert to return/raise
     remover = _TyperExitTransformer(target)
     new_tree = remover.visit(new_tree)
+    if target == SourceType.MCP:
+        # A successful CLI command can be silent. Its MCP text contract still
+        # requires a string after the command's effects have completed.
+        new_tree = _EmptyMCPReturns().visit(new_tree)
+        # A return inside a context manager need not leave the function:
+        # __exit__ can raise and an outer manager can suppress that exception.
+        # Only a terminal top-level return/raise proves no fallback is needed.
+        if not new_tree.body or not isinstance(
+            new_tree.body[-1], (ast.Return, ast.Raise)
+        ):
+            new_tree.body.append(ast.Return(value=ast.Constant(value="")))
     ast.fix_missing_locations(new_tree)
 
     return ast.unparse(new_tree)
+
+
+class _EmptyMCPReturns(ast.NodeTransformer):
+    """Map literal None returns only in the converted command's own scope."""
+
+    def visit_FunctionDef(self, node: ast.FunctionDef) -> ast.AST:
+        return node
+
+    def visit_AsyncFunctionDef(self, node: ast.AsyncFunctionDef) -> ast.AST:
+        return node
+
+    def visit_ClassDef(self, node: ast.ClassDef) -> ast.AST:
+        return node
+
+    def visit_Return(self, node: ast.Return) -> ast.AST:
+        if node.value is None or (
+            isinstance(node.value, ast.Constant) and node.value.value is None
+        ):
+            return ast.copy_location(ast.Return(value=ast.Constant(value="")), node)
+        return node
 
 
 class _EchoToAccumulator(ast.NodeTransformer):
@@ -367,26 +446,56 @@ class _TyperExitTransformer(ast.NodeTransformer):
     def __init__(self, target: SourceType) -> None:
         self.target = target
 
+    def _nested_scope(self, node: ast.AST) -> ast.AST:
+        # A return here would exit the helper, not the command.
+        for child in ast.walk(node):
+            if (
+                isinstance(child, ast.Raise)
+                and child.exc
+                and self._is_typer_exit(child.exc)
+            ):
+                raise TypeError("Cannot convert nested typer.Exit or typer.Abort")
+        return node
+
+    visit_FunctionDef = visit_AsyncFunctionDef = visit_ClassDef = _nested_scope
+
     def visit_Raise(self, node: ast.Raise) -> ast.AST:
         if node.exc and self._is_typer_exit(node.exc):
-            # For MCP/API: just return None (or raise RuntimeError for non-zero)
             call = node.exc
             assert isinstance(call, ast.Call)
-            code = 0
-            if call.args:
-                arg = call.args[0]
-                if isinstance(arg, ast.Constant) and isinstance(arg.value, int):
-                    code = arg.value
-            if code != 0:
-                return ast.Raise(
-                    exc=ast.Call(
-                        func=ast.Name(id="RuntimeError", ctx=ast.Load()),
-                        args=[ast.Constant(value=f"Exit code {code}")],
-                        keywords=[],
-                    ),
-                    cause=None,
-                )
-            return ast.Return(value=None)
+            if isinstance(call.func, ast.Attribute) and call.func.attr == "Abort":
+                # Handlers can distinguish Abort from other RuntimeErrors.
+                # Let the transport report it only if it escapes the command.
+                return node
+            success = ast.Return(value=None)
+            match call.args, call.keywords:
+                case [], []:
+                    return success
+                case [code], [] if not isinstance(code, ast.Starred):
+                    pass
+                case [], [ast.keyword(arg="code", value=code)]:
+                    pass
+                case _:
+                    # Bind unpacked arguments once, including duplicate-key errors.
+                    call.func = ast.parse("lambda code=0: code", mode="eval").body
+                    code = call
+            message = "CLI command failed"
+            if isinstance(code, ast.Constant) and isinstance(code.value, int):
+                if not code.value:
+                    return success
+                message = f"Exit code {code.value}"
+            failure = ast.Raise(
+                exc=ast.Call(
+                    func=ast.Name(id="RuntimeError", ctx=ast.Load()),
+                    args=[ast.Constant(value=message)],
+                    keywords=[],
+                ),
+                cause=None,
+            )
+            if isinstance(code, ast.Constant) and isinstance(code.value, int):
+                return failure
+            # Evaluate the exit expression once; even a zero exit terminates.
+            return ast.If(test=code, body=[failure], orelse=[success])
         return node
 
     def _is_typer_exit(self, node: ast.expr) -> bool:

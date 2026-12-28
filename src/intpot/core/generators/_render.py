@@ -12,7 +12,13 @@ from pathlib import Path
 from jinja2 import Environment, FileSystemLoader
 
 from intpot.core.generators.base import RenderableTool
-from intpot.core.models import _default_imports, _source_default
+from intpot.core.models import (
+    ParameterInfo,
+    ParameterSchema,
+    _default_imports,
+    _source_default,
+)
+from intpot.core.string_enums import StringEnumDefault
 from intpot.core.transforms import bind_global_name
 
 _TEMPLATES_DIR = Path(__file__).resolve().parent.parent.parent / "templates"
@@ -48,13 +54,28 @@ _TYPING_NAMES = {
 }
 
 
+_PATH_ANNOTATIONS = {"pathlib.Path", "pathlib.Path | None", "list[pathlib.Path]"}
+
+
+def _plain_string_collection(parameter: ParameterInfo | ParameterSchema) -> bool:
+    return parameter.string_enum is None and parameter.type_annotation in {
+        "list[str]",
+        "List[str]",
+        "Optional[list[str]]",
+        "Optional[List[str]]",
+    }
+
+
 def _extract_typing_imports(tools: Sequence[RenderableTool]) -> list[str]:
     """Scan all type annotations across tools and return required typing imports."""
     found: set[str] = set()
     for tool in tools:
         _scan_type_string(tool.return_type, found)
         for param in tool.parameters:
-            _scan_type_string(param.type_annotation, found)
+            # Enum annotations are replaced by private aliases at rendering time.
+            # Their original spelling can introduce unused, conflicting imports.
+            if param.string_enum is None and not _plain_string_collection(param):
+                _scan_type_string(param.type_annotation, found)
     return sorted(found)
 
 
@@ -164,7 +185,7 @@ def _private_aliases(tools: Sequence[RenderableTool]) -> dict[str, str]:
                     occupied.add(node.name)
                 elif isinstance(node, ast.MatchMapping) and node.rest:
                     occupied.add(node.rest)
-        for source_import in tool.source_imports:
+        for source_import in (*tool.source_imports, *tool.support_definitions):
             occupied.update(re.findall(r"\b[A-Za-z_]\w*\b", source_import))
 
     def unique(base: str) -> str:
@@ -188,7 +209,7 @@ def _private_aliases(tools: Sequence[RenderableTool]) -> dict[str, str]:
     }
     for framework, names in {
         "cli": ("asyncio", "inspect", "typer"),
-        "mcp": ("FastMCP",),
+        "mcp": ("FastMCP", "Field"),
         "api": ("uvicorn",),
     }.items():
         for name in names:
@@ -210,6 +231,20 @@ def _private_aliases(tools: Sequence[RenderableTool]) -> dict[str, str]:
     for tool in tools:
         if tool.function_body:
             aliases[f"impl:{tool.name}"] = unique(f"_{tool.name}_impl")
+    for tool in tools:
+        for parameter in tool.parameters:
+            if (
+                _plain_string_collection(parameter)
+                and parameter.type_annotation.startswith("Optional[")
+                and "typing:Optional" not in aliases
+            ):
+                aliases["typing:Optional"] = unique("_intpot_typing_Optional")
+            if parameter.string_enum is not None:
+                spec = parameter.string_enum
+                if spec.key not in aliases:
+                    aliases[spec.key] = unique(f"_intpot_enum_{spec.name}")
+                if spec.nullable and "typing:Optional" not in aliases:
+                    aliases["typing:Optional"] = unique("_intpot_typing_Optional")
     return aliases
 
 
@@ -270,6 +305,25 @@ def _collect_extra_imports(
                     seen.add(retained)
                     source_imports.append(retained)
         for parameter in tool.parameters:
+            if parameter.type_annotation in _PATH_ANNOTATIONS:
+                default_imports.add(f"import pathlib as {aliases['pathlib']}")
+            if (
+                _plain_string_collection(parameter)
+                or parameter.type_annotation == "list[pathlib.Path]"
+            ):
+                default_imports.add(f"import builtins as {aliases['builtins']}")
+                if parameter.type_annotation.startswith("Optional["):
+                    default_imports.add(
+                        f"from typing import Optional as {aliases['typing:Optional']}"
+                    )
+            if parameter.string_enum is not None:
+                default_imports.add(parameter.string_enum.import_source(aliases))
+                if parameter.string_enum.many:
+                    default_imports.add(f"import builtins as {aliases['builtins']}")
+                if parameter.string_enum.nullable:
+                    default_imports.add(
+                        f"from typing import Optional as {aliases['typing:Optional']}"
+                    )
             if parameter.required:
                 continue
             for imp in sorted(_default_imports(parameter.default, aliases)):
@@ -943,6 +997,80 @@ def _normalize_blank_lines(code: str) -> str:
     return _EXCESS_BLANK_LINES.sub("\n\n\n", code)
 
 
+class SupportDefinitionError(ValueError):
+    """Recovered support bindings cannot be emitted without ambiguity."""
+
+
+def _collect_support_definitions(tools: Sequence[RenderableTool]) -> list[str]:
+    """Deduplicate recovered bindings, rejecting ambiguous cross-tool ownership."""
+    owners: dict[str, str] = {}
+    definitions: list[str] = []
+    public_bindings = {"app", "mcp", *(tool.name for tool in tools)}
+    typing_bindings = set(_extract_typing_imports(tools))
+    signature_bindings = set(typing_bindings)
+    for tool in tools:
+        signature_bindings.update(_loaded_names(tool.return_type, mode="eval"))
+        for parameter in tool.parameters:
+            if not _plain_string_collection(parameter):
+                signature_bindings.update(
+                    _loaded_names(parameter.type_annotation, mode="eval")
+                )
+    # Required guards and module initialization also resolve these builtins.
+    signature_bindings.update({"object", "TypeError"})
+    for tool in tools:
+        for source in tool.support_definitions:
+            node = ast.parse(source).body[0]
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                names = {node.name}
+            elif isinstance(node, (ast.Import, ast.ImportFrom)):
+                names = {_bound_name(alias, node) for alias in node.names}
+            elif isinstance(node, (ast.Assign, ast.AnnAssign)):
+                targets = (
+                    node.targets if isinstance(node, ast.Assign) else [node.target]
+                )
+                names = {
+                    target.id for target in targets if isinstance(target, ast.Name)
+                }
+            else:
+                raise SupportDefinitionError("Unsupported recovered definition")
+            forbidden = public_bindings | signature_bindings
+            if isinstance(node, (ast.Import, ast.ImportFrom)):
+                forbidden = set(public_bindings)
+                if not (
+                    isinstance(node, ast.ImportFrom)
+                    and node.module == "builtins"
+                    and all(
+                        not alias.asname or alias.asname == alias.name
+                        for alias in node.names
+                    )
+                ):
+                    forbidden.update({"object", "TypeError"})
+                # Canonical typing imports can be repeated without changing identity.
+                if not (
+                    isinstance(node, ast.ImportFrom)
+                    and node.module == "typing"
+                    and all(
+                        not alias.asname or alias.asname == alias.name
+                        for alias in node.names
+                    )
+                ):
+                    forbidden.update(typing_bindings)
+            if names & forbidden:
+                raise SupportDefinitionError(
+                    "Recovered bindings collide with generated names: "
+                    + ", ".join(sorted(names & forbidden))
+                )
+            for name in names:
+                if name in owners and owners[name] != source:
+                    raise SupportDefinitionError(
+                        f"Conflicting recovered binding: {name}"
+                    )
+                owners[name] = source
+            if source not in definitions:
+                definitions.append(source)
+    return definitions
+
+
 def render_template(template_name: str, **kwargs: object) -> str:
     tools: Sequence[RenderableTool] | None = None
     aliases: dict[str, str] = {}
@@ -958,6 +1086,38 @@ def render_template(template_name: str, **kwargs: object) -> str:
         keep_trailing_newline=True,
     )
     env.filters["repr"] = repr
+
+    def parameter_type(parameter: ParameterInfo | ParameterSchema) -> str:
+        spec = parameter.string_enum
+        if spec is None:
+            if parameter.type_annotation == "list[pathlib.Path]":
+                return f"{aliases['builtins']}.list[{aliases['pathlib']}.Path]"
+            if parameter.type_annotation in _PATH_ANNOTATIONS:
+                return parameter.type_annotation.replace("pathlib", aliases["pathlib"])
+            if _plain_string_collection(parameter):
+                annotation = f"{aliases['builtins']}.list[{aliases['builtins']}.str]"
+                if parameter.type_annotation.startswith("Optional["):
+                    annotation = f"{aliases['typing:Optional']}[{annotation}]"
+                return annotation
+            return parameter.type_annotation
+        annotation = spec.alias(aliases)
+        if spec.many:
+            annotation = f"{aliases['builtins']}.list[{annotation}]"
+        if spec.nullable:
+            annotation = f"{aliases['typing:Optional']}[{annotation}]"
+        return annotation
+
+    def cli_option_default(value: object) -> str:
+        # Older Typer validates option defaults as wire choices before converting
+        # them to members. A plain Enum member isn't itself a string choice.
+        if isinstance(value, StringEnumDefault) and not issubclass(
+            value.enum.resolve(), str
+        ):
+            return repr(dict(value.enum.members)[value.member])
+        return _source_default(value, aliases)
+
+    env.filters["cli_option_default"] = cli_option_default
+    env.filters["parameter_type"] = parameter_type
     env.filters["source_default"] = lambda value: _source_default(value, aliases)
     env.filters["fastapi_alias"] = lambda name: aliases[f"fastapi:{name}"]
     env.filters["pascal"] = _to_pascal_case
@@ -998,6 +1158,17 @@ def render_template(template_name: str, **kwargs: object) -> str:
                 "Cannot generate standalone code because retained source import "
                 f"bindings collide with generated names: {names}"
             )
-        kwargs = dict(kwargs, generated_aliases=aliases)
+        kwargs = dict(
+            kwargs,
+            generated_aliases=aliases,
+            has_numeric_ranges=any(
+                p.minimum_items is not None
+                or p.minimum is not None
+                or p.maximum is not None
+                for t in tools
+                for p in t.parameters
+            ),
+            support_definitions=_collect_support_definitions(tools),
+        )
 
     return _normalize_blank_lines(template.render(**kwargs))

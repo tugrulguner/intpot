@@ -15,6 +15,25 @@ uv version 0.5.1          # or: uv version --bump patch|minor|major
 
 That single command rewrites `pyproject.toml` and re-locks `uv.lock`.
 
+## v0.18.0 availability checks
+
+Verify the wheel and source distribution outside the checkout. Check the installed
+CLI and Python skill templates, then run the selected pdfly and Docling workflows
+with their separately installed dependencies (see [examples](../examples/README.md)).
+For Docling compare transport status and files separately: a missing path should
+leave no destination, but a failed document can leave valid sibling exports.
+Do not count skipped signing prerequisites as a successful signature comparison.
+
+## v0.17.0 availability checks
+
+Qualify the wheel and sdist in separate clean environments. Compare generated HTTP
+and stdio MCP behavior with the original CLI for pdfly 0.7.0 `rotate` and the
+pinned csv2vcard `mapping` example. These checks cover selected commands, not either
+complete application. Keep the README, website, shipped skills and examples aligned
+on minimum versions without implying the candidate is already on PyPI. Preserve
+the historical v0.16.0 availability of `reference_locations`, `source_digest` and
+`support_source_digests`.
+
 ## Steps
 
 1. `make changelog` — towncrier assembles every fragment in `changelog.d/` into a dated

@@ -54,13 +54,57 @@ def test_checked_in_generated_examples_execute_through_real_frameworks() -> None
     )
 
     assert result.returncode == 0, result.stderr
-    assert result.stdout.splitlines() == [
+    import json
+
+    first, *lines = result.stdout.splitlines()
+    capabilities = json.loads(first)
+    assert set(capabilities) == {"enum", "selected", "informational", "manifest"}
+    assert (
+        capabilities["enum"]
+        == "native/http/stdio-mcp byte parity; invalid inputs no files"
+    )
+    assert (
+        capabilities["selected"]
+        == "only slug; native/http/stdio-mcp; full source refused"
+    )
+    assert capabilities["informational"] in {
+        "native/http/stdio-mcp byte parity; early exit; conflicts rejected",
+        "provider-backed callbacks refused before output directory",
+    }
+    assert lines == [
         "verified generated CLI command",
         "verified generated MCP tool",
         "verified dependency FastAPI route",
         "verified generated CLI-to-API parameter aliases",
         "verified semantic schema example",
+        "verified missing-binding diagnostics and refusal example",
+        "verified bounded helper recovery through CLI API and MCP",
+        "verified definition-binding diagnostics and before-write refusal",
+        "verified actionable diagnostic context and before-write refusal",
+        "verified batch-order source and generated interfaces",
+        "verified storage-cost source and generated interfaces",
+        "verified inventory-reservation source and generated interfaces",
     ]
+
+
+def test_definition_binding_example_refuses_before_writing(tmp_path: Path) -> None:
+    example = ROOT / "examples" / "definition_bindings.py"
+    assert example.is_file(), "The release needs a runnable definition-binding example"
+    result = subprocess.run(
+        [sys.executable, str(example)],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.splitlines() == [
+        "Original HTTP API: /value = 1",
+        "cli: missing_annotation_binding names=['Model']",
+        "mcp: missing_definition_binding names=['Model']",
+        "CLI and MCP conversion refused before writing, including scaffold opt-in",
+    ]
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_semantic_schema_example_prints_strict_json() -> None:
