@@ -161,8 +161,9 @@ all eleven from the installed command module:
   call those methods again. A mismatch requires an explicit binding.
 - `err_console` is a direct `Console(stderr=True)` from `rich.console`, used
   only for `.print(...)` diagnostics. Recovery checks the existing instance and
-  the installed print method and file property without calling the constructor
-  or opening a stream. It rejects a custom sink, recording, quiet mode, active
+  the print and buffer methods and properties without calling the constructor
+  or reading the stream. It rejects Jupyter display, redirected output,
+  replaced dispatch methods, recording, quiet mode, active
   render hooks or live displays. If the installed Rich state cannot be verified,
   review the binding and pass `--source-binding err_console` explicitly.
 

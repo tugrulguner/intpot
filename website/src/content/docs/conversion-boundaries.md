@@ -170,7 +170,8 @@ immutable literals and a local string-enum member without running expressions.
 Both preset lists match the ordered string keys of their respective dictionaries.
 Intpot checks the source of the class method returning `list(cls._presets.keys())`
 without calling it again. The last binding, `err_console`, is a direct
-Rich `Console(stderr=True)` used only for `.print(...)` diagnostics. With the
+Rich `Console(stderr=True)` used only for `.print(...)` diagnostics. Jupyter
+display and replaced buffer methods require explicit selection. With the
 verified console, Docling needs no `--source-binding` flags. Both servers still
 import all eleven globals from the trusted package.
 Decorated helpers, mutable or computed defaults, custom loggers and unverified

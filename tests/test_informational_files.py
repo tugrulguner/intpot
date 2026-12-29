@@ -286,6 +286,56 @@ def render(text: str):
     )
 
 
+@pytest.mark.parametrize(
+    "route",
+    [
+        "jupyter",
+        "missing",
+        "_buffer",
+        "_buffer_index",
+        "__enter__",
+        "__exit__",
+        "_enter_buffer",
+        "_exit_buffer",
+        "_check_buffer",
+        "_write_buffer",
+        "_render_buffer",
+    ],
+)
+def test_stderr_console_requires_verified_dispatch(tmp_source, monkeypatch, route):
+    from intpot.converter import MissingBindingError
+
+    app, module, root = _console_app(
+        tmp_source,
+        "audit = Console(stderr=True)\nlabels = dict(prefix='note')",
+        "audit.print(labels['prefix'], text)",
+    )
+    if route == "jupyter":
+        monkeypatch.setattr(module.audit, "is_jupyter", True)
+    elif route == "missing":
+        monkeypatch.delitem(vars(module.audit), "is_jupyter")
+    else:
+
+        def sink(*args, **kwargs):
+            pytest.fail("inspection dispatched console output")
+
+        if route in ("_buffer", "_buffer_index"):
+            monkeypatch.setattr(module.Console, route, property(sink))
+        else:
+            monkeypatch.setattr(module.Console, route, sink)
+
+    # Bind an unrelated global so both generators can separately exercise
+    # refusal after opt-in recovery, just as in a partially bound application.
+    recovered = app.with_source_bindings(module, "labels", recover_helpers=True)
+    explicit = app.with_source_bindings(module, "labels", "audit", recover_helpers=True)
+    for target in ("api", "mcp"):
+        destination = root / f"{target}.py"
+        with pytest.raises(MissingBindingError, match="audit"):
+            recovered.write(destination, target)
+        assert not destination.exists()
+        assert explicit.write(destination, target).is_file()
+
+
 def test_stderr_console(tmp_source, capsys, monkeypatch):
     from fastapi.testclient import TestClient
     from fastmcp import Client

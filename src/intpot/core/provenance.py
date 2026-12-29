@@ -104,6 +104,7 @@ def _stderr_console_targets(
                     and state.get("_file", False) is None
                     and state.get("record") is False
                     and state.get("quiet") is False
+                    and state.get("is_jupyter") is False
                     and not vars(console).keys() & state.keys()
                     and type(state.get("_render_hooks")) is list
                     and not state["_render_hooks"]
@@ -113,12 +114,27 @@ def _stderr_console_targets(
                     targets.add(name)
     if not targets:
         return set()
-    # Check the installed methods as data. In particular, reading value.file
-    # would run a potentially replaced property just to decide eligibility.
-    stream = vars(console).get("file")
-    if type(stream) is not property:
-        return set()
-    for member, fn in (("print", vars(console).get("print")), ("file", stream.fget)):
+    # Inspect raw dispatch methods and properties without accessing the stream.
+    members = vars(console)
+    methods = (
+        "print",
+        "__enter__",
+        "__exit__",
+        "_enter_buffer",
+        "_exit_buffer",
+        "_check_buffer",
+        "_write_buffer",
+        "_render_buffer",
+    )
+    dispatch = [(name, members.get(name)) for name in methods]
+    for name in ("file", "_buffer", "_buffer_index"):
+        descriptor = members.get(name)
+        if type(descriptor) is not property:
+            return set()
+        dispatch.append((name, descriptor.fget))
+        if name == "_buffer_index":
+            dispatch.append((name, descriptor.fset))
+    for member, fn in dispatch:
         if (
             type(fn) is not types.FunctionType
             or fn.__globals__ is not vars(module)

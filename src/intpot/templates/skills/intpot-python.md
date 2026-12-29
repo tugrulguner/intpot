@@ -243,8 +243,9 @@ plain dictionary must have exactly those string keys in order. Inspection does
 not rerun the method; this is a current-value check, not a history of mutations.
 Recovery also recognizes `from rich.console import Console` followed by an
 unambiguous `errors = Console(stderr=True)` used only for `errors.print(...)`.
-The existing console must have no explicit file, recording, quiet mode, live
-display or render hooks. Missing Rich state requires an explicit binding.
+The existing console must have verified non-Jupyter output, unchanged print
+and buffer dispatch, and no explicit file, recording, quiet mode, live display
+or render hooks. Missing Rich state requires an explicit binding.
 Other runtime values remain explicit. This imports trusted package code and
 does not guarantee anything about its side effects.
 The unreleased `to api` and `to mcp` equivalents use one packaged file, one
