@@ -152,6 +152,121 @@ def export(source: str, output: Path):
     asyncio.run(run())
 
 
+def test_registry_keys(tmp_source, monkeypatch):
+    from fastapi.testclient import TestClient
+    from fastmcp import Client
+
+    from intpot.converter import MissingBindingError
+
+    path = tmp_source("""import typer
+from .catalog import Options
+app = typer.Typer()
+choices = Options.names()
+@app.command()
+def render(text: str):
+    typer.echo(text + ': ' + ', '.join(choices))
+""")
+    (path.parent / "__init__.py").write_text("")
+    (path.parent / "catalog.py").write_text("""class Base:
+    @classmethod
+    def names(cls):
+        return list(cls.registry.keys())
+class Options(Base):
+    registry = {'b': 1, 'a': 2}
+""")
+    app = intpot.load(path)
+    module = sys.modules[app.app.registered_commands[0].callback.__module__]
+    assert CliRunner().invoke(app.app, ["native"]).stdout.strip() == "native: b, a"
+    with pytest.raises(MissingBindingError, match="choices"):
+        app.to_api()
+    bound = app.with_source_bindings(module, recover_helpers=True)
+    web = runpy.run_path(str(bound.write(path.parent / "web.py", "api")))
+    server = runpy.run_path(str(bound.write(path.parent / "server.py", "mcp")))
+    assert web["choices"] is server["choices"] is module.choices
+    with TestClient(web["app"]) as client:
+        assert client.post("/render", json="http").json() == {"result": "http: b, a"}
+
+    async def run():
+        async with Client(server["mcp"]) as client:
+            result = await client.call_tool("render", {"text": "mcp"})
+            assert result.content[0].text == "mcp: b, a"
+
+    asyncio.run(run())
+    for changed in (["a", "b"], ["b"], ["b", "a", "c"], ("b", "a")):
+        with monkeypatch.context() as m:
+            m.setattr(module, "choices", changed)
+            with pytest.raises(ValueError):
+                app.with_source_bindings(module, recover_helpers=True)
+    monkeypatch.setattr(module.Options, "names", classmethod(lambda cls: pytest.fail()))
+    with pytest.raises(ValueError):
+        app.with_source_bindings(module, recover_helpers=True)
+
+
+@pytest.mark.parametrize(
+    "variant",
+    [
+        "custom lookup",
+        "shadow",
+        "mutating",
+        "ambiguous",
+        "mapping",
+        "descriptor",
+        "foreign",
+        "computed",
+    ],
+)
+def test_refuse_uncertain_registry(tmp_source, variant):
+    catalog = """class Options:
+    registry = {'a': 1}
+    @classmethod
+    def names(cls):
+        return list(cls.registry.keys())
+"""
+    extra = ""
+    if variant == "custom lookup":
+        catalog = """class Meta(type):
+    def __getattribute__(self, key):
+        return super().__getattribute__(key)
+""" + catalog.replace("class Options:", "class Options(metaclass=Meta):")
+    elif variant == "shadow":
+        catalog = "list = lambda x: ['a']\n" + catalog
+    elif variant == "mutating":
+        catalog += "Options.registry['b'] = 2\n"
+        extra = "Options.registry.pop('b')"
+    elif variant == "ambiguous":
+        extra = "if False: choices = []"
+    elif variant == "mapping":
+        catalog = "class Mapping(dict): pass\n" + catalog.replace(
+            "{'a': 1}", "Mapping(a=1)"
+        )
+    elif variant == "descriptor":
+        catalog = (
+            catalog.replace("@classmethod", "@staticmethod")
+            .replace("names(cls)", "names()")
+            .replace("cls.registry", "Options.registry")
+        )
+    elif variant == "foreign":
+        extra = "class Options: pass"
+    else:
+        catalog = catalog.replace("return list", "return sorted")
+    path = tmp_source(f"""import typer
+from .catalog import Options
+app = typer.Typer()
+choices = Options.names()
+{extra}
+@app.command()
+def render():
+    typer.echo(', '.join(choices))
+""")
+    (path.parent / "__init__.py").write_text("")
+    (path.parent / "catalog.py").write_text(catalog)
+    app = intpot.load(path)
+    module = sys.modules[app.app.registered_commands[0].callback.__module__]
+    with pytest.raises(ValueError):
+        app.with_source_bindings(module, recover_helpers=True)
+    app.with_source_bindings(module, "choices")
+
+
 def test_recover_module_logger(tmp_source, monkeypatch, caplog):
     import logging
 

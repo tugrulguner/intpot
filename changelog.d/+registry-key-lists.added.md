@@ -1,0 +1,1 @@
+Opt-in helper recovery now checks ordered string lists against verified class registry keys. The selected Docling conversion needs only `--source-binding err_console` with `--recover-helpers` and the separate informational callback policy.

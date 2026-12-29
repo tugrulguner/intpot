@@ -167,12 +167,15 @@ during inspection with unchanged members. Recovery also recognizes a direct
 `_log = logging.getLogger(__name__)` assignment if the object is the registered
 module logger. For `export_documents`, Intpot checks the default values against
 immutable literals and a local string-enum member without running expressions.
-Decorated helpers, mutable or computed defaults, custom loggers and computed
+Both preset lists match the ordered string keys of their respective dictionaries.
+Intpot checks the source of the class method returning `list(cls._presets.keys())`
+without calling it again. Only `err_console` remains explicit for Docling.
+Decorated helpers, mutable or computed defaults, custom loggers and unverified
 lists still need explicit imports.
 
 In the same unreleased checkout, use `intpot to api` or `intpot to mcp` on one
 trusted CLI package file with exactly one `--tool NAME`. Repeat `--source-binding NAME`
-for the globals you reviewed, or use `--recover-helpers` for verified functions, parameter enums and module loggers, or
+for the globals you reviewed, or use `--recover-helpers` for verified functions, parameter enums, module loggers and verified registry key lists, or
 combine both. These options do not enable callbacks. The Docling recipe also needs
 `--callback-policy exclusive-informational`. Any remaining missing bindings stop
 generation before a file is written.

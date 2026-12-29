@@ -49,7 +49,7 @@ def recover_helpers_option() -> Any:
     return conversion_option(
         False,
         "--recover-helpers",
-        help="Import verified functions, parameter enums and module loggers (one trusted --tool)",
+        help="Import verified functions, parameter enums, module loggers and registry key lists (one trusted --tool)",
     )
 
 
@@ -124,7 +124,7 @@ def _schema_or_exit(
             typer.echo(
                 "For one trusted package command, use --tool NAME and review "
                 "each missing global before adding --source-binding NAME. "
-                "Use --recover-helpers for verified functions, parameter enums and module loggers.",
+                "Use --recover-helpers for verified functions, parameter enums, module loggers and registry key lists.",
                 err=True,
             )
         raise typer.Exit(1) from None

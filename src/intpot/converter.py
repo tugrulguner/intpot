@@ -737,7 +737,8 @@ class IntpotApp:
         without decorators, allowing verified immutable literals and local
         string-enum member defaults. Also reuse the command module's captured
         string-enum parameter types and registered logging.getLogger(__name__)
-        loggers. Other names require explicit selection.
+        loggers, plus string lists matching verified registry keys in order.
+        Other names require explicit selection.
         The policy is used for assessment only. Generation still requires its
         own opt-in. Imports run the installed package, not a copy of its state.
         """
