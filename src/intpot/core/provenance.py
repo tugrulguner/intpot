@@ -13,6 +13,7 @@ import sys
 import tokenize
 import types
 from collections import Counter
+from enum import EnumType
 from pathlib import Path
 from typing import Any
 
@@ -60,6 +61,101 @@ def _module_logger_targets(
     return targets
 
 
+def _enum_default_matches(
+    name: str,
+    member: str,
+    actual: object,
+    namespace: dict[str, Any],
+    tree: ast.Module,
+    writes: Counter[str],
+) -> bool:
+    """Accept only a unique local string enum with literal member declarations."""
+    from intpot.core.string_enums import capture_string_enum
+
+    cls = namespace.get(name)
+    if writes[name] != 1 or type(cls) is not EnumType or type(actual) is not cls:
+        return False
+    declaration = next(
+        (n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == name),
+        None,
+    )
+    if declaration is None or declaration.decorator_list or declaration.keywords:
+        return False
+    members = []
+    for statement in declaration.body:
+        match statement:
+            case ast.Assign(
+                targets=[ast.Name(id=key)], value=ast.Constant(value=str(s))
+            ):
+                members.append((key, s))
+            case _:
+                return False
+    try:
+        spec = capture_string_enum(cls)
+    except (TypeError, ValueError):
+        return False
+    return (
+        spec.module == namespace["__name__"]
+        and spec.name == name
+        and spec.members == tuple(members)
+        and cls.__members__.get(member) is actual
+    )
+
+
+def _defaults_match(
+    fn: types.FunctionType, args: ast.arguments, tree: ast.Module, writes: Counter[str]
+) -> bool:
+    """Compare syntax with live defaults without invoking user expressions."""
+
+    def matches(expr: ast.expr, actual: object) -> bool:
+        match expr:
+            case ast.Tuple(elts=items):
+                return (
+                    type(actual) is tuple
+                    and len(items) == len(actual)
+                    and all(matches(e, v) for e, v in zip(items, actual, strict=True))
+                )
+            case ast.Attribute(value=ast.Name(id=name), attr=member):
+                return _enum_default_matches(
+                    name, member, actual, fn.__globals__, tree, writes
+                )
+            case ast.Constant(value=expected):
+                pass
+            case ast.UnaryOp(op=ast.USub() | ast.UAdd(), operand=ast.Constant()):
+                try:
+                    expected = ast.literal_eval(expr)
+                except ValueError:
+                    return False
+            case _:
+                return False
+        return type(actual) is type(expected) and repr(actual) == repr(expected)
+
+    positional = fn.__defaults__
+    keywords = fn.__kwdefaults__
+    if positional is not None and (type(positional) is not tuple or not positional):
+        return False
+    if keywords is not None and (
+        type(keywords) is not dict
+        or not keywords
+        or any(type(key) is not str for key in keywords)
+    ):
+        return False
+    expected_keywords = {
+        arg.arg: expr
+        for arg, expr in zip(args.kwonlyargs, args.kw_defaults, strict=True)
+        if expr is not None
+    }
+    return (
+        len(args.defaults) == len(positional or ())
+        and all(
+            matches(expr, value)
+            for expr, value in zip(args.defaults, positional or (), strict=True)
+        )
+        and expected_keywords.keys() == (keywords or {}).keys()
+        and all(matches(expected_keywords[k], v) for k, v in (keywords or {}).items())
+    )
+
+
 def verified_package_helpers(command: types.FunctionType, names: set[str]) -> set[str]:
     """Select plain functions and module loggers for opt-in package imports."""
     location, digest = _verified_callable_source(command)
@@ -99,15 +195,12 @@ def verified_package_helpers(command: types.FunctionType, names: set[str]) -> se
             node is not None
             and node in tree.body
             and not node.decorator_list
-            and not node.args.defaults
-            and not any(node.args.kw_defaults)
             and type(value) is types.FunctionType
             and value.__globals__ is command.__globals__
             and value.__name__ == value.__qualname__ == name
-            and value.__defaults__ is None
-            and value.__kwdefaults__ is None
             and _verified_callable_source(value)
             == ((location[0], node.lineno, node.end_lineno), digest)
+            and _defaults_match(value, node.args, tree, writes)
         ):
             helpers.add(name)
     return helpers

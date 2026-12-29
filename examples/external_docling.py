@@ -38,7 +38,6 @@ HTML = """<!doctype html>
 BINDINGS = (
     "chart_extraction_preset_ids",
     "err_console",
-    "export_documents",
     "vlm_preset_ids",
 )
 
@@ -420,6 +419,8 @@ def verify_consumers(output: Path, report: dict[str, Any]) -> None:
         raise RuntimeError("Missing recovered module logger")
     report["recovered_loggers"] = ["_log"]
     report["recovered_helpers"] = sorted(recovered - {"HtmlImageFetchMode", "_log"})
+    if "export_documents" not in report["recovered_helpers"]:
+        raise RuntimeError("Missing recovered export helper")
     report["consumers"] = []
 
     def cases(target: str):

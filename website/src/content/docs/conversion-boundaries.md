@@ -161,12 +161,14 @@ imports execute package code. Unadapted CLI conversion still refuses missing bin
 These server-local paths do not provide uploads, access control or isolation.
 
 The unreleased source checkout adds `recover_helpers=True` to `with_source_bindings`.
-It finds five plain functions and reuses `HtmlImageFetchMode` from a command
+It finds six functions and reuses `HtmlImageFetchMode` from a command
 parameter. The same module must still export the exact string enum captured
 during inspection with unchanged members. Recovery also recognizes a direct
 `_log = logging.getLogger(__name__)` assignment if the object is the registered
-module logger. Custom loggers, functions with defaults or decorators and other
-computed values still need explicit imports.
+module logger. For `export_documents`, Intpot checks the default values against
+immutable literals and a local string-enum member without running expressions.
+Decorated helpers, mutable or computed defaults, custom loggers and computed
+lists still need explicit imports.
 
 In the same unreleased checkout, use `intpot to api` or `intpot to mcp` on one
 trusted CLI package file with exactly one `--tool NAME`. Repeat `--source-binding NAME`
