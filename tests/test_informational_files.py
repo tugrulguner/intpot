@@ -152,6 +152,140 @@ def export(source: str, output: Path):
     asyncio.run(run())
 
 
+def test_recover_module_logger(tmp_source, monkeypatch, caplog):
+    import logging
+
+    from fastapi.testclient import TestClient
+    from fastmcp import Client
+
+    from intpot.converter import MissingBindingError
+
+    path = tmp_source("""import logging
+import typer
+app = typer.Typer()
+audit = logging.getLogger(__name__)
+@app.command()
+def render(text: str):
+    audit.warning('received %s', text)
+    typer.echo(text)
+""")
+    (path.parent / "__init__.py").write_text("")
+    app = intpot.load(path)
+    module = sys.modules[app.app.registered_commands[0].callback.__module__]
+    with pytest.raises(MissingBindingError, match="audit"):
+        app.to_api()
+    assert CliRunner().invoke(app.app, ["native"]).exit_code == 0
+    bound = app.with_source_bindings(module, recover_helpers=True)
+    web = runpy.run_path(str(bound.write(path.parent / "web.py", "api")))
+    server = runpy.run_path(str(bound.write(path.parent / "server.py", "mcp")))
+    assert web["audit"] is server["audit"] is module.audit
+    with TestClient(web["app"]) as client:
+        assert client.post("/render", json="http").json() == {"result": "http"}
+
+    async def run():
+        async with Client(server["mcp"]) as client:
+            result = await client.call_tool("render", {"text": "mcp"})
+            assert result.content[0].text == "mcp"
+
+    asyncio.run(run())
+    assert [r.getMessage() for r in caplog.records if r.name == module.__name__] == [
+        "received native",
+        "received http",
+        "received mcp",
+    ]
+    monkeypatch.setattr(module, "audit", logging.Logger(module.__name__))
+    with pytest.raises(ValueError):
+        app.with_source_bindings(module, recover_helpers=True)
+
+
+@pytest.mark.parametrize(
+    "declaration",
+    [
+        "audit = logging.getLogger('other')",
+        "audit = logging.Logger(__name__)",
+        "if True: audit = logging.getLogger(__name__)",
+        "audit = logging.getLogger(__name__)\nif False: audit = None",
+        "factory = logging.getLogger\naudit = factory(__name__)",
+        "audit = logging.getLogger(__name__)\nif False: logging = None",
+    ],
+)
+def test_ambiguous_logger_stays_explicit(tmp_source, declaration):
+    path = tmp_source(f"""import logging
+import typer
+app = typer.Typer()
+{declaration}
+@app.command()
+def show():
+    typer.echo(audit.name)
+""")
+    (path.parent / "__init__.py").write_text("")
+    app = intpot.load(path)
+    module = sys.modules[app.app.registered_commands[0].callback.__module__]
+    with pytest.raises(ValueError, match="distinct CLI globals"):
+        app.with_source_bindings(module, recover_helpers=True)
+    assert app.with_source_bindings(module, "audit").to_api()
+
+
+def test_recover_parameter_enum(tmp_source, monkeypatch):
+    from dataclasses import replace
+    from enum import Enum
+
+    from fastapi.testclient import TestClient
+    from fastmcp import Client
+
+    from intpot.converter import MissingBindingError
+
+    path = tmp_source("""from enum import Enum
+import typer
+app = typer.Typer()
+class Mode(str, Enum):
+    ON = 'on'
+    OFF = 'off'
+@app.command()
+def render(mode: Mode):
+    typer.echo('yes' if mode is Mode.ON else 'no')
+""")
+    (path.parent / "__init__.py").write_text("")
+    app = intpot.load(path)
+    module = sys.modules[app.app.registered_commands[0].callback.__module__]
+    assert CliRunner().invoke(app.app, ["on"]).output.strip() == "yes"
+    with pytest.raises(MissingBindingError, match="Mode"):
+        app.to_api()
+    bound = app.with_source_bindings(module, recover_helpers=True)
+    explicit = app.with_source_bindings(module, "Mode", recover_helpers=True)
+    assert bound.to_api() == explicit.to_api()
+    api = bound.write(path.parent / "generated.py", "api")
+    with TestClient(runpy.run_path(str(api))["app"]) as client:
+        assert client.post("/render", json="on").json() == {"result": "yes"}
+        assert client.post("/render", json="bad").status_code == 422
+    server = bound.write(path.parent / "consumer.py", "mcp")
+
+    async def run():
+        async with Client(runpy.run_path(str(server))["mcp"]) as client:
+            result = await client.call_tool("render", {"mode": "on"})
+            assert result.content[0].text == "yes"
+
+    asyncio.run(run())
+    tool = app.schema.tools[0]
+    param = tool.parameters[0]
+    assert param.string_enum is not None
+    copied = replace(param, string_enum=replace(param.string_enum))
+    detached = app.select("render")
+    detached.__dict__["schema"] = replace(
+        app.schema, tools=(replace(tool, parameters=(copied,)),)
+    )
+    with pytest.raises(ValueError):
+        detached.with_source_bindings(module, recover_helpers=True)
+    replacement = Enum(
+        "Mode", {"ON": "on", "OFF": "off"}, type=str, module=module.__name__
+    )
+    monkeypatch.setattr(module, "Mode", replacement)
+    with pytest.raises((TypeError, ValueError)):
+        app.with_source_bindings(module, recover_helpers=True)
+    with pytest.raises(TypeError, match="identity"):
+        bound.to_api()
+
+
 def test_recover_package_helpers(tmp_source, monkeypatch):
     from fastapi.testclient import TestClient
     from fastmcp import Client
@@ -201,10 +335,94 @@ def render(text: str):
         app.with_source_bindings(module, recover_helpers=True)
 
 
+def test_default_factory_not_replayed(tmp_source):
+    path = tmp_source("""import typer
+app = typer.Typer()
+calls = []
+def factory():
+    calls.append('called')
+    return '!'
+def decorate(text, suffix=factory()):
+    return text + suffix
+@app.command()
+def render(text: str):
+    typer.echo(decorate(text))
+""")
+    (path.parent / "__init__.py").write_text("")
+    app = intpot.load(path)
+    module = sys.modules[app.app.registered_commands[0].callback.__module__]
+    assert module.calls == ["called"]
+    with pytest.raises(ValueError):
+        app.with_source_bindings(module, recover_helpers=True)
+    assert module.calls == ["called"]
+
+
+def test_package_helper_defaults(tmp_source, monkeypatch):
+    from fastapi.testclient import TestClient
+    from fastmcp import Client
+
+    from intpot.converter import MissingBindingError
+
+    path = tmp_source("""from enum import Enum
+import typer
+app = typer.Typer()
+prefixes = list(['original'])
+class Style(str, Enum):
+    SHORT = 'short'
+    LONG = 'long'
+def decorate(text, flag=False, style=Style.SHORT, *, marks=('!', -1), tag=None):
+    assert style is Style.SHORT and flag is False and tag is None
+    return prefixes[0] + text + marks[0]
+@app.command()
+def render(text: str):
+    typer.echo(decorate(text))
+""")
+    (path.parent / "__init__.py").write_text("")
+    app = intpot.load(path)
+    module = sys.modules[app.app.registered_commands[0].callback.__module__]
+    native = CliRunner().invoke(app.app, ["x"])
+    assert native.exit_code == 0 and native.output.strip() == "originalx!"
+    with pytest.raises(MissingBindingError, match="decorate"):
+        app.to_api()
+    bound = app.with_source_bindings(module, recover_helpers=True)
+    web = runpy.run_path(str(bound.write(path.parent / "web.py", "api")))
+    server = runpy.run_path(str(bound.write(path.parent / "server.py", "mcp")))
+    assert web["decorate"] is server["decorate"] is module.decorate
+    with TestClient(web["app"]) as client:
+        assert client.post("/render", json="x").json() == {"result": "originalx!"}
+
+    async def run():
+        async with Client(server["mcp"]) as client:
+            result = await client.call_tool("render", {"text": "x"})
+            assert result.content[0].text == "originalx!"
+
+    asyncio.run(run())
+    for attr, value in [
+        ("__defaults__", (0, module.Style.SHORT)),
+        ("__defaults__", (False, "short")),
+        ("__defaults__", (False, module.Style.LONG)),
+        ("__defaults__", (False,)),
+        ("__kwdefaults__", {"marks": ("!", -1.0), "tag": None}),
+        ("__kwdefaults__", {"marks": ("!", -1)}),
+    ]:
+        with monkeypatch.context() as ctx:
+            ctx.setattr(module.decorate, attr, value)
+            with pytest.raises(ValueError):
+                app.with_source_bindings(module, recover_helpers=True)
+
+
 @pytest.mark.parametrize(
     "definition",
     [
-        "def helper(text, suffix='!'): return state[0] + text + suffix",
+        "def helper(text, suffix=['!']): return state[0] + text + suffix[0]",
+        "def helper(text, *, suffix=str('!')): return state[0] + text + suffix",
+        "def helper(text, suffix=1+2): return state[0] + text",
+        "from enum import Enum\nclass Mode(str, Enum): A='x'; B='x'\n"
+        "def helper(text, mode=Mode.A): return state[0] + text",
+        "from enum import Enum\nclass Mode(str, Enum): A='x'\n"
+        "if False: Mode = None\ndef helper(text, mode=Mode.A): return state[0] + text",
+        "def helper(text, suffix=({},)): return state[0] + text",
+        "def helper(text, suffix='!'): return state[0] + text\nhelper.__defaults__ = ('?',)",
         "@identity\ndef helper(text): return state[0] + text",
         "def helper(text): return state[0] + text\nif False: helper = None",
         "if True:\n    def helper(text): return state[0] + text",

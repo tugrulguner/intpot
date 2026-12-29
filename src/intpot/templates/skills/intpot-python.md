@@ -238,9 +238,16 @@ for assessment and generation when needed. See `examples/external_docling.py`
 for selected local HTML exports, not full Docling conversion or filesystem safety.
 
 Unreleased checkout only: `app.with_source_bindings(module, *names, recover_helpers=True)`
-also imports unambiguous, source-verified top-level functions without decorators
-or defaults. It does not infer classes or runtime values. This is an opt-in to
-import trusted package code, not a guarantee about its side effects.
+also imports unambiguous, source-verified top-level functions without decorators.
+Positional and keyword-only defaults must match immutable scalar literals,
+tuples of supported values or directly named members of local string enums
+with literal declarations. Mutable and computed defaults remain explicit.
+It can reuse an inspected string-enum parameter type if the same
+command module still exports that exact class with unchanged members. Serialized
+metadata alone is insufficient. A direct `log = logging.getLogger(__name__)`
+assignment also qualifies if the binding is the registered module logger.
+Other runtime values remain explicit. This imports trusted package code and
+does not guarantee anything about its side effects.
 The unreleased `to api` and `to mcp` equivalents use one packaged file, one
 `--tool`, repeatable `--source-binding NAME` and optional `--recover-helpers`.
 

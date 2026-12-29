@@ -118,9 +118,8 @@ source_file="$VIRTUAL_ENV/lib/python3.11/site-packages/docling/cli/main.py"
 for target in api mcp; do
   intpot to "$target" "$source_file" --tool convert \
     --callback-policy exclusive-informational --recover-helpers \
-    --source-binding HtmlImageFetchMode --source-binding _log \
     --source-binding chart_extraction_preset_ids --source-binding err_console \
-    --source-binding export_documents --source-binding vlm_preset_ids \
+    --source-binding vlm_preset_ids \
     --output "doc_${target}.py" || break
 done
 ```
@@ -142,17 +141,25 @@ The driver also repeats both commands with `--callback-policy exclusive-informat
 and separate destinations. On Python 3.11, all three callbacks now pass the opt-in
 source checks, including the local table printer inside the plugin callback.
 Callback policy alone leaves missing bindings and writes no file. The CLI and
-Python recipes now name six globals instead of eleven. Both servers still import
+Python recipes now name three globals instead of eleven. Both servers still import
 all eleven from the installed command module:
 
 - `recover_helpers=True` finds `_expand_from_formats`, `_is_office_lock_file`,
   `_iter_input_paths_from_directory`, `_require_local_model_stack` and
   `_resolve_asr_options`. These are plain module functions. Importing them keeps
   their original dependencies rather than copying their bodies into the server.
-- `HtmlImageFetchMode` is a class. `_log` and `err_console` are initialized objects.
+- The `html_image_fetch` parameter already identifies `HtmlImageFetchMode`.
+  Recovery checks the live class and its members before importing it for the
+  command body. This does not infer unrelated classes from their names.
+- `_log` is the registered module logger. Recovery checks the direct assignment
+  `_log = logging.getLogger(__name__)` and imports the existing package binding.
+  It does not copy logging configuration or call the factory during analysis.
+- `export_documents` has literal defaults and `ChunkerType.HYBRID`. Intpot checks
+  the live defaults against the function and enum declarations. It imports the
+  function rather than copying it or evaluating its default expressions.
+- `err_console` is an initialized console.
   `chart_extraction_preset_ids` and `vlm_preset_ids` are computed lists.
-  `export_documents` has defaults including `ChunkerType.HYBRID`. These six
-  remain explicit in `BINDINGS`.
+  These three remain explicit in `BINDINGS`.
 
 ```python
 import docling.cli.main as module

@@ -88,6 +88,17 @@ class StringEnumSpec:
         self.resolve()
         return f"from {self.module} import {self.name} as {self.alias(aliases)}"
 
+    def matches_capture(self, candidate: object) -> bool:
+        """Require live inspection evidence, not just matching serialized members."""
+        origin = _CAPTURED_ENUMS.get(id(self))
+        return (
+            origin is not None
+            and origin[0]() is self
+            and origin[1]() is candidate
+            and candidate is not None
+            and self.resolve() is candidate
+        )
+
     def resolve(self) -> type[Enum]:
         owner = sys.modules.get(self.module)
         candidate = vars(owner).get(self.name) if owner is not None else None
