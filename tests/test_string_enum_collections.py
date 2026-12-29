@@ -138,6 +138,30 @@ def test_collection_metadata_is_detached_and_preserves_live_origin(
     )
 
 
+def test_runtime_collection_omission(collection_source):
+    import typer.main
+
+    from intpot.core.string_collections import native_empty_list_default
+
+    if any(
+        hasattr(typer.main, name)
+        for name in ("generate_list_convertor", "_normalize_collection_value")
+    ):
+        pytest.skip("Typer uses an earlier list converter")
+    app = typer.Typer(add_completion=False)
+    seen = []
+
+    @app.command()
+    def render(items: list[str] = typer.Option(None)):
+        seen.append(items)
+
+    assert CliRunner().invoke(app, []).exit_code == 0
+    assert seen == [None]
+    assert native_empty_list_default() is None
+    parameter = intpot.load(collection_source).schema.tools[0].parameters[-1]
+    assert parameter.string_enum is not None and parameter.default is None
+
+
 @pytest.mark.parametrize("legacy", [False, True])
 def test_collection_omission_uses_only_builtin_empty_converter(
     collection_source, monkeypatch, legacy

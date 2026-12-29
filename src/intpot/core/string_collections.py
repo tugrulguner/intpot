@@ -24,11 +24,22 @@ def native_empty_list_default() -> Any:
         value = converter(())
     else:
         normalize: Any = getattr(typer.main, "_normalize_collection_value", None)
-        if not callable(normalize):
-            raise TypeError("Unsupported native string-list normalization")
-        value = normalize(
-            types.SimpleNamespace(default=None, multiple=True, nargs=1), ()
-        )
+        if callable(normalize):
+            value = normalize(
+                types.SimpleNamespace(default=None, multiple=True, nargs=1), ()
+            )
+        else:
+            # Typer 0.31 handles omission while parsing. Build an isolated option
+            # without source annotations, callbacks, environment or default maps.
+            probe = typer.Typer(add_completion=False)
+
+            @probe.command()
+            def omitted(items: list[str] = typer.Option(None)) -> None:
+                raise AssertionError("The omission probe must not invoke a command")
+
+            command = typer.main.get_command(probe)
+            with command.make_context("omitted", []) as context:
+                value = context.params["items"]
     if value is not None and (type(value) is not list or value):
         raise TypeError("Unsupported native string-list omission value")
     return value

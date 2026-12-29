@@ -133,7 +133,7 @@ Prefer `--json` when you need to reason about the result programmatically.
 | `--tool NAME` | `to *` | Select exact canonical tool names; repeatable. Ordinary flat Typer apps can skip inspection of unselected parameters; selected guards still apply (v0.17.0+) |
 | `--callback-policy exclusive-informational` | `to api`, `to mcp`, `inspect` | Explicitly qualify exclusive informational CLI callbacks; ordinary calls remain typed and unqualified callbacks still refuse (v0.17.0+) |
 | `--source-binding NAME` | `to api`, `to mcp` | Unreleased. Repeat for missing globals in one trusted CLI package file with one `--tool`. Imports run package code; keep it installed. |
-| `--recover-helpers` | `to api`, `to mcp` | Unreleased. Import verified helpers (including checked literal and local string-enum defaults), live string-enum parameter types and registered `logging.getLogger(__name__)` loggers from the same command module. Does not enable callbacks. |
+| `--recover-helpers` | `to api`, `to mcp` | Unreleased. Import verified helpers (including checked literal and local string-enum defaults), live string-enum parameter types, registered `logging.getLogger(__name__)` loggers and verified registry key lists from the same command module. Does not enable callbacks. |
 | `--allow-scaffold` | `to *` | Opt in to `NotImplementedError` stubs when source recovery fails |
 | `--verbose`, `-v` | `to *`, `inspect` | Show detection details on stderr |
 | `--json` | `inspect` | Emit JSON instead of a table |

@@ -156,8 +156,162 @@ def _defaults_match(
     )
 
 
+def _registry_attribute(fn: types.FunctionType) -> str | None:
+    """Recognize a classmethod returning only list(cls.mapping.keys())."""
+    location = callable_source_location(fn)
+    if location is None or fn.__globals__.get("list", list) is not list:
+        return None
+    if type(fn.__builtins__) is not dict or fn.__builtins__.get("list") is not list:
+        return None
+    tree = ast.parse(Path(location[0]).read_bytes())
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.FunctionDef) or node.lineno != location[1]:
+            continue
+        if (
+            len(node.decorator_list) != 1
+            or not isinstance(node.decorator_list[0], ast.Name)
+            or node.decorator_list[0].id != "classmethod"
+            or len(node.args.args) != 1
+            or node.args.args[0].arg == "list"
+            or node.args.posonlyargs
+            or node.args.kwonlyargs
+            or node.args.defaults
+            or node.args.vararg
+            or node.args.kwarg
+        ):
+            return None
+        statements = node.body[1:] if ast.get_docstring(node) is not None else node.body
+        if len(statements) != 1 or not isinstance(statements[0], ast.Return):
+            return None
+        call = statements[0].value
+        if not (
+            isinstance(call, ast.Call)
+            and isinstance(call.func, ast.Name)
+            and call.func.id == "list"
+            and not call.keywords
+            and len(call.args) == 1
+        ):
+            return None
+        match call.args[0]:
+            case ast.Call(
+                func=ast.Attribute(
+                    value=ast.Attribute(value=ast.Name(id=arg), attr=key), attr="keys"
+                ),
+                args=[],
+                keywords=[],
+            ) if arg == node.args.args[0].arg:
+                return key
+    return None
+
+
+def _registry_keys_match(
+    cls: Any, method: str, values: list[Any], source: str, name: str
+) -> bool:
+    # Read descriptors as data, including inherited methods. Never bind or call them.
+    if not issubclass(type(cls), type):
+        return False
+    meta = [
+        type.__dict__["__dict__"].__get__(base)
+        for base in type.__dict__["__mro__"].__get__(type(cls))
+        if base is not type and base is not object
+    ]
+    if any(
+        {"__getattribute__", "__dict__", "__mro__", "__name__", method}.intersection(
+            attrs
+        )
+        for attrs in meta
+    ):
+        return False
+    attrs = type.__dict__["__dict__"].__get__(cls)
+    if (
+        type(attrs.get("__module__")) is not str
+        or attrs["__module__"] != source
+        or type.__dict__["__qualname__"].__get__(cls) != name
+    ):
+        return False
+    mro = type.__getattribute__(cls, "__mro__")
+    for owner in mro:
+        namespace = type.__dict__["__dict__"].__get__(owner)
+        if method not in namespace:
+            continue
+        descriptor = namespace[method]
+        if type(descriptor) is not classmethod:
+            return False
+        fn = descriptor.__func__
+        owner_name = type.__dict__["__name__"].__get__(owner)
+        if (
+            type(fn) is not types.FunctionType
+            or type(fn.__module__) is not str
+            or fn.__module__.split(".")[0] != source.split(".")[0]
+            or fn.__name__ != method
+            or fn.__qualname__ != f"{owner_name}.{method}"
+            or fn.__globals__.get(owner_name) is not owner
+        ):
+            return False
+        key = _registry_attribute(fn)
+        if not key or key.startswith("__") or any(key in item for item in meta):
+            return False
+        registry = attrs.get(key)
+        return (
+            type(registry) is dict
+            and bool(values)
+            and all(type(k) is str for k in registry)
+            and all(type(v) is str for v in values)
+            and values == list(registry)
+        )
+    return False
+
+
+def _registry_targets(
+    tree: ast.Module, command: types.FunctionType, names: set[str], writes: Counter[str]
+) -> set[str]:
+    from importlib.util import resolve_name
+
+    namespace = command.__globals__
+    package = namespace.get("__package__")
+    if type(package) is not str or not package:
+        return set()
+    imports: dict[str, str] = {}
+    targets: set[str] = set()
+    for statement in tree.body:
+        if isinstance(statement, ast.ImportFrom) and statement.module:
+            try:
+                source = resolve_name("." * statement.level + statement.module, package)
+            except ImportError:
+                continue
+            module = sys.modules.get(source)
+            if (
+                type(module) is not types.ModuleType
+                or source.split(".")[0] != package.split(".")[0]
+            ):
+                continue
+            for alias in statement.names:
+                if (
+                    not alias.asname
+                    and alias.name in namespace
+                    and writes[alias.name] == 1
+                    and vars(module).get(alias.name) is namespace.get(alias.name)
+                ):
+                    imports[alias.name] = source
+        match statement:
+            case ast.Assign(
+                targets=[ast.Name(id=name)],
+                value=ast.Call(
+                    func=ast.Attribute(value=ast.Name(id=cls), attr=method),
+                    args=[],
+                    keywords=[],
+                ),
+            ) if name in names and cls in imports:
+                values = namespace.get(name)
+                if type(values) is list and _registry_keys_match(
+                    namespace[cls], method, values, imports[cls], cls
+                ):
+                    targets.add(name)
+    return targets
+
+
 def verified_package_helpers(command: types.FunctionType, names: set[str]) -> set[str]:
-    """Select plain functions and module loggers for opt-in package imports."""
+    """Select functions, module loggers and verified registry key lists for opt-in package imports."""
     location, digest = _verified_callable_source(command)
     if location is None:
         return set()
@@ -185,7 +339,7 @@ def verified_package_helpers(command: types.FunctionType, names: set[str]) -> se
             writes[node.rest] += 1
 
     unique = {name for name in names if writes[name] == 1}
-    helpers: set[str] = set()
+    helpers = _registry_targets(tree, command, unique, writes)
     if writes["logging"] == 1 and not writes["__name__"]:
         helpers.update(_module_logger_targets(tree, command, unique))
     for name in unique:

@@ -370,7 +370,8 @@ In this checkout only (unreleased), `recover_helpers=True` on `with_source_bindi
 finds six functions, including `export_documents` with verified literal and
 string-enum defaults. It also reuses the command
 module’s `HtmlImageFetchMode` enum and registered `logging.getLogger(__name__)`
-logger. You still name three globals. To generate either server, use `intpot to api`
+logger. It checks both preset lists against their registries, leaving only
+`err_console` to name explicitly. To generate either server, use `intpot to api`
 or `intpot to mcp` with one `--tool`, `--recover-helpers` and a `--source-binding NAME`
 for each remaining global. These flags are unreleased. Callback policy stays separate.
 

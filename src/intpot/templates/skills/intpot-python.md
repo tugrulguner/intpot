@@ -236,6 +236,11 @@ It can reuse an inspected string-enum parameter type if the same
 command module still exports that exact class with unchanged members. Serialized
 metadata alone is insufficient. A direct `log = logging.getLogger(__name__)`
 assignment also qualifies if the binding is the registered module logger.
+For a direct `ids = Options.names()` assignment, recovery can also reuse a
+nonempty plain list of strings when the same-package imported class exposes a
+verified class method returning only `list(cls.registry.keys())`. The class's own
+plain dictionary must have exactly those string keys in order. Inspection does
+not rerun the method; this is a current-value check, not a history of mutations.
 Other runtime values remain explicit. This imports trusted package code and
 does not guarantee anything about its side effects.
 The unreleased `to api` and `to mcp` equivalents use one packaged file, one
