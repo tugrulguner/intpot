@@ -364,7 +364,9 @@ In this checkout (unreleased), `.capture_stdout(binary=True)` returns a trusted
 helper’s binary stdout as Base64 in HTTP `result` and MCP text. The
 [pdfly cat example](examples/README.md#pdfly-cat-v0180) compares decoded PDFs
 byte for byte with native stdout. The limit is 1 MiB per call, not a streaming
-or file-upload interface.
+or file-upload interface. You can also generate either server directly with
+`intpot to api` or `intpot to mcp`: pass `--tool cat --capture-stdout binary`
+for PDF bytes or `--tool meta --capture-stdout text` for printed metadata.
 
 The [Docling experiment](examples/external-applications/docling.md) compares native
 HTML, Markdown and CSV conversions with generated HTTP and MCP. In v0.18.0,

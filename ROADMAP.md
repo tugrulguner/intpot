@@ -51,8 +51,10 @@ In v0.18.0, `examples/external_pdfly_cat.py` adds a file-output comparison for
 optional variadic `list[str] | None` arguments with a `None` default. It does not
 qualify binary stdout or arbitrary positional collections.
 The unreleased `--binary` example mode also compares native PDF bytes with
-Base64 decoded from HTTP and MCP. It uses `.capture_stdout(binary=True)` for
-one trusted forwarding command and keeps explicit file destinations separate.
+Base64 decoded from HTTP and MCP. It runs both servers generated with
+`--tool cat --capture-stdout binary`, checks them against `.capture_stdout(binary=True)`
+and verifies explicit file destinations separately. The unreleased CLI also
+supports `--capture-stdout text` for one trusted forwarding command.
 The companion `examples/external_pdfly_x2pdf.py` compares required variadic
 paths across native Typer, loopback HTTP and stdio MCP, including repeated files.
 

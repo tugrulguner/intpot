@@ -145,6 +145,55 @@ def blocked(value: str = typer.Option("", callback=validate)) -> None:
     assert "blocked" not in namespace
 
 
+def test_public_cli_capture_stdout(tmp_path, monkeypatch):
+    import sys
+
+    monkeypatch.syspath_prepend(str(tmp_path))
+    monkeypatch.setenv("PYTHONPATH", str(tmp_path))
+    (tmp_path / "capture_floor.py").write_text(r"""import sys
+
+def emit(value):
+    if value == "raw":
+        sys.stdout.buffer.write(b'\x00\xff')
+    else:
+        print(value)
+""")
+    source = tmp_path / "forward.py"
+    source.write_text("""import typer
+import capture_floor
+app = typer.Typer()
+@app.command()
+def report(value: str):
+    capture_floor.emit(value)
+@app.command()
+def other():
+    print('not selected')
+""")
+    try:
+        for mode, value, expected in (
+            ("binary", "raw", "AP8="),
+            ("text", "ok", "ok\n"),
+        ):
+            args = [
+                "to",
+                "mcp",
+                str(source),
+                "--tool",
+                "report",
+                "--capture-stdout",
+                mode,
+            ]
+            result = runner.invoke(app, args)
+            assert result.exit_code == 0, result.output
+            namespace: dict[str, Any] = {}
+            exec(result.stdout, namespace)
+            assert "other" not in namespace
+            call = asyncio.run(namespace["mcp"].call_tool("report", {"value": value}))
+            assert not call.is_error and call.structured_content == {"result": expected}
+    finally:
+        sys.modules.pop("capture_floor", None)
+
+
 def test_public_cli_package_bindings(tmp_path):
     package = tmp_path / "binding_floor"
     package.mkdir()

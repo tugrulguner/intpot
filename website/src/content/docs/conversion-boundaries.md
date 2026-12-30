@@ -106,6 +106,17 @@ text. JSON stays text. The limit is 1,048,576 characters. Binary streams, raw
 file descriptor writes and stderr are not results. Only use trusted helpers
 whose entire printed output can be disclosed. This is not a sandbox.
 
+## Capturing stdout from the terminal (unreleased)
+
+For either `intpot to api` or `intpot to mcp`, choose `--capture-stdout text`
+for printed text or `--capture-stdout binary` for Base64. For example, pass
+`--tool meta --capture-stdout text` or `--tool cat --capture-stdout binary`
+with the installed pdfly CLI file. Capture applies to one trusted CLI file and
+exactly one `--tool`. It cannot be combined with `--source-binding`,
+`--recover-helpers` or `--callback-policy`. The option controls the generated
+handler's result, not the destination for generated code. Without it, ordinary
+conversion does not redirect helper output.
+
 ## Binary CLI results (unreleased, Python API)
 
 For a trusted helper that writes bytes to `sys.stdout.buffer`, use

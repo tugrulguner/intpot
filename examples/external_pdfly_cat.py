@@ -1,7 +1,7 @@
 """Compare pdfly 0.7.0 cat with generated HTTP and stdio MCP, using local files.
 
 Requires the v0.18.0 source checkout with pdfly installed; see examples/README.md.
-The unreleased --binary mode checks Base64 replies as well as explicit paths.
+The unreleased --binary mode uses CLI-generated servers and checks Base64 replies.
 """
 
 import argparse
@@ -24,11 +24,31 @@ import intpot
 async def main(root: Path, binary: bool = False) -> None:
     root.mkdir(parents=True, exist_ok=False)
     selected = intpot.load(pdfly.cli.__file__).select("cat")
+    server = root / "cat_stdio.py"
     if binary:
         selected = selected.capture_stdout(binary=True)
-    selected.write(root / "cat_http.py", "api")
-    server = root / "cat_stdio.py"
-    selected.write(server, "mcp")
+    for target, path in (("api", root / "cat_http.py"), ("mcp", server)):
+        if not binary:
+            selected.write(path, target)
+            continue
+        subprocess.run(
+            [
+                Path(sys.executable).with_name("intpot"),
+                "to",
+                target,
+                pdfly.cli.__file__,
+                "--tool",
+                "cat",
+                "--capture-stdout",
+                "binary",
+                "--output",
+                path,
+            ],
+            check=True,
+            timeout=30,
+        )
+        expected = selected.to_api() if target == "api" else selected.to_mcp()
+        assert path.read_bytes() == expected.encode()
     source = root / "input.pdf"
     writer = PdfWriter()
     for width in (200, 201, 202):

@@ -289,6 +289,11 @@ in Intpot v0.17.0 and later.
 that declared one, otherwise `None`.
 
 
+**Terminal equivalents (unreleased):** With one trusted CLI source file and one
+`--tool`, `intpot to api` and `intpot to mcp` accept `--capture-stdout text` for
+`.capture_stdout()` or `--capture-stdout binary` for `.capture_stdout(binary=True)`.
+Do not combine capture with binding, recovery or callback flags.
+
 **Binary CLI results (unreleased):** `app.select("cat").capture_stdout(binary=True)`
 returns Base64 in HTTP `result` and MCP text. Decode with `base64.b64decode(value,
 validate=True)`. Use only for a trusted synchronous imported helper forwarding
