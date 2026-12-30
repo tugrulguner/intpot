@@ -738,7 +738,8 @@ class IntpotApp:
         string-enum member defaults. Also reuse the command module's captured
         string-enum parameter types and registered logging.getLogger(__name__)
         loggers, plus string lists matching verified registry keys in order.
-        Other names require explicit selection.
+        A directly declared Rich Console(stderr=True) used only for diagnostic
+        print calls can also be imported. Other names require explicit selection.
         The policy is used for assessment only. Generation still requires its
         own opt-in. Imports run the installed package, not a copy of its state.
         """

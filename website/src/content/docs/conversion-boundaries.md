@@ -169,13 +169,17 @@ module logger. For `export_documents`, Intpot checks the default values against
 immutable literals and a local string-enum member without running expressions.
 Both preset lists match the ordered string keys of their respective dictionaries.
 Intpot checks the source of the class method returning `list(cls._presets.keys())`
-without calling it again. Only `err_console` remains explicit for Docling.
+without calling it again. The last binding, `err_console`, is a direct
+Rich `Console(stderr=True)` used only for `.print(...)` diagnostics. Jupyter
+display and replaced buffer methods require explicit selection. With the
+verified console, Docling needs no `--source-binding` flags. Both servers still
+import all eleven globals from the trusted package.
 Decorated helpers, mutable or computed defaults, custom loggers and unverified
 lists still need explicit imports.
 
 In the same unreleased checkout, use `intpot to api` or `intpot to mcp` on one
 trusted CLI package file with exactly one `--tool NAME`. Repeat `--source-binding NAME`
-for the globals you reviewed, or use `--recover-helpers` for verified functions, parameter enums, module loggers and verified registry key lists, or
+for the globals you reviewed, or use `--recover-helpers` for verified functions, parameter enums, module loggers, registry key lists and Rich stderr consoles, or
 combine both. These options do not enable callbacks. The Docling recipe also needs
 `--callback-policy exclusive-informational`. Any remaining missing bindings stop
 generation before a file is written.

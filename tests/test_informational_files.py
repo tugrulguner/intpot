@@ -267,6 +267,160 @@ def render():
     app.with_source_bindings(module, "choices")
 
 
+def _console_app(tmp_source, declaration, use="audit.print(text)"):
+    path = tmp_source(f"""import typer
+from rich.console import Console
+app = typer.Typer()
+{declaration}
+@app.command()
+def render(text: str):
+    {use}
+    typer.echo('ok')
+""")
+    (path.parent / "__init__.py").write_text("")
+    app = intpot.load(path)
+    return (
+        app,
+        sys.modules[app.app.registered_commands[0].callback.__module__],
+        path.parent,
+    )
+
+
+@pytest.mark.parametrize(
+    "route",
+    [
+        "jupyter",
+        "missing",
+        "_buffer",
+        "_buffer_index",
+        "__enter__",
+        "__exit__",
+        "_enter_buffer",
+        "_exit_buffer",
+        "_check_buffer",
+        "_write_buffer",
+        "_render_buffer",
+    ],
+)
+def test_stderr_console_requires_verified_dispatch(tmp_source, monkeypatch, route):
+    from intpot.converter import MissingBindingError
+
+    app, module, root = _console_app(
+        tmp_source,
+        "audit = Console(stderr=True)\nlabels = dict(prefix='note')",
+        "audit.print(labels['prefix'], text)",
+    )
+    if route == "jupyter":
+        monkeypatch.setattr(module.audit, "is_jupyter", True)
+    elif route == "missing":
+        monkeypatch.delitem(vars(module.audit), "is_jupyter")
+    else:
+
+        def sink(*args, **kwargs):
+            pytest.fail("inspection dispatched console output")
+
+        if route in ("_buffer", "_buffer_index"):
+            monkeypatch.setattr(module.Console, route, property(sink))
+        else:
+            monkeypatch.setattr(module.Console, route, sink)
+
+    # Bind an unrelated global so both generators can separately exercise
+    # refusal after opt-in recovery, just as in a partially bound application.
+    recovered = app.with_source_bindings(module, "labels", recover_helpers=True)
+    explicit = app.with_source_bindings(module, "labels", "audit", recover_helpers=True)
+    for target in ("api", "mcp"):
+        destination = root / f"{target}.py"
+        with pytest.raises(MissingBindingError, match="audit"):
+            recovered.write(destination, target)
+        assert not destination.exists()
+        assert explicit.write(destination, target).is_file()
+
+
+def test_stderr_console(tmp_source, capsys, monkeypatch):
+    from fastapi.testclient import TestClient
+    from fastmcp import Client
+
+    from intpot.converter import MissingBindingError
+
+    app, module, root = _console_app(tmp_source, "audit = Console(stderr=True)")
+    native = CliRunner().invoke(app.app, ["native"])
+    assert native.exit_code == 0 and "native" in native.stderr
+    with pytest.raises(MissingBindingError, match="audit"):
+        app.to_api()
+    with monkeypatch.context() as m:
+        m.setattr(
+            module.Console,
+            "__init__",
+            lambda *a, **kw: pytest.fail("constructor rerun"),
+        )
+        bound = app.with_source_bindings(module, recover_helpers=True)
+    explicit = app.with_source_bindings(module, "audit")
+    assert bound.to_api() == explicit.to_api()
+    assert bound.to_mcp() == explicit.to_mcp()
+    web = runpy.run_path(str(bound.write(root / "web.py", "api")))
+    server = runpy.run_path(str(bound.write(root / "server.py", "mcp")))
+    assert web["audit"] is server["audit"] is module.audit
+    with TestClient(web["app"]) as client:
+        assert client.post("/render", json="web-note").json() == {"result": "ok"}
+
+    async def run():
+        async with Client(server["mcp"]) as client:
+            result = await client.call_tool("render", {"text": "mcp-note"})
+            assert result.content[0].text == "ok"
+
+    asyncio.run(run())
+    captured = capsys.readouterr()
+    for message in ("web-note", "mcp-note"):
+        assert message in captured.err and message not in captured.out
+    for key, value in (
+        ("_file", sys.stdout),
+        ("stderr", False),
+        ("record", True),
+        ("quiet", True),
+        ("print", pytest.fail),
+        ("_render_hooks", [object()]),
+        ("_live_stack", [object()]),
+    ):
+        with monkeypatch.context() as m:
+            m.setitem(vars(module.audit), key, value)
+            with pytest.raises(ValueError):
+                app.with_source_bindings(module, recover_helpers=True)
+    assert (
+        app.with_source_bindings(module, recover_helpers=True).to_api()
+        == explicit.to_api()
+    )
+    for key, replacement in (("print", pytest.fail), ("file", property(pytest.fail))):
+        with monkeypatch.context() as m:
+            m.setattr(module.Console, key, replacement)
+            with pytest.raises(ValueError):
+                app.with_source_bindings(module, recover_helpers=True)
+    monkeypatch.setattr(
+        module, "audit", type("Custom", (module.Console,), {})(stderr=True)
+    )
+    with pytest.raises(ValueError):
+        app.with_source_bindings(module, recover_helpers=True)
+
+
+@pytest.mark.parametrize(
+    "declaration,use",
+    [
+        ("audit = Console()", "audit.print(text)"),
+        ("audit = Console(stderr=True, width=40)", "audit.print(text)"),
+        ("audit = Console(stderr=bool(1))", "audit.print(text)"),
+        ("audit = Console(stderr=True)\nif False: audit = None", "audit.print(text)"),
+        ("audit = Console(stderr=True)\nif False: Console = None", "audit.print(text)"),
+        ("audit = Console(stderr=True)", "audit.log(text)"),
+        ("audit = Console(stderr=True)", "typer.echo(audit)"),
+        ("audit = Console(stderr=True)", "audit.print(text); audit.clear()"),
+    ],
+)
+def test_uncertain_stderr_console(tmp_source, declaration, use):
+    app, module, _ = _console_app(tmp_source, declaration, use)
+    with pytest.raises(ValueError):
+        app.with_source_bindings(module, recover_helpers=True)
+    assert app.with_source_bindings(module, "audit").to_api()
+
+
 def test_recover_module_logger(tmp_source, monkeypatch, caplog):
     import logging
 

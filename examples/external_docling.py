@@ -35,7 +35,6 @@ HTML = """<!doctype html>
 """
 
 
-BINDINGS = ("err_console",)
 REGISTRY_LISTS = {"chart_extraction_preset_ids", "vlm_preset_ids"}
 INVALID_PRESETS = {
     "invalid-chart": (
@@ -383,7 +382,6 @@ def run(checkout: Path, output: Path) -> dict[str, Any]:
                     f"Unexpected {name} conversion result: {code}: {error}"
                 )
             destination = output / f"doc_{target}.py"
-            flags = [arg for item in BINDINGS for arg in ("--source-binding", item)]
             code = command(
                 f"bound-{target}",
                 [
@@ -391,7 +389,6 @@ def run(checkout: Path, output: Path) -> dict[str, Any]:
                     "--callback-policy",
                     "exclusive-informational",
                     "--recover-helpers",
-                    *flags,
                     "--output",
                     str(destination),
                 ],
@@ -426,7 +423,7 @@ def verify_consumers(output: Path, report: dict[str, Any]) -> None:
     policy = "exclusive-informational"
     selected = intpot.load(module.__file__).select("convert")
     bound = selected.with_source_bindings(
-        module, *BINDINGS, recover_helpers=True, callback_policy=policy
+        module, recover_helpers=True, callback_policy=policy
     )
     api = output / "doc_api.py"
     mcp = output / "doc_mcp.py"
@@ -438,8 +435,11 @@ def verify_consumers(output: Path, report: dict[str, Any]) -> None:
     original = selected.schema.tools[0].source_imports
     added = bound.schema.tools[0].source_imports[len(original) :]
     report["source_bindings"] = [line.split()[-1] for line in added]
-    report["explicit_bindings"] = BINDINGS
-    recovered = set(report["source_bindings"]) - set(BINDINGS)
+    report["explicit_bindings"] = []
+    recovered = set(report["source_bindings"])
+    if "err_console" not in recovered:
+        raise RuntimeError("Missing recovered stderr console")
+    report["recovered_stderr_consoles"] = ["err_console"]
     if "HtmlImageFetchMode" not in recovered:
         raise RuntimeError("Missing recovered image-fetch parameter enum")
     report["recovered_enums"] = ["HtmlImageFetchMode"]
@@ -450,7 +450,7 @@ def verify_consumers(output: Path, report: dict[str, Any]) -> None:
         raise RuntimeError("Missing recovered preset lists")
     report["recovered_registry_lists"] = sorted(REGISTRY_LISTS)
     report["recovered_helpers"] = sorted(
-        recovered - {"HtmlImageFetchMode", "_log"} - REGISTRY_LISTS
+        recovered - {"HtmlImageFetchMode", "_log", "err_console"} - REGISTRY_LISTS
     )
     if "export_documents" not in report["recovered_helpers"]:
         raise RuntimeError("Missing recovered export helper")

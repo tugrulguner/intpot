@@ -370,10 +370,11 @@ In this checkout only (unreleased), `recover_helpers=True` on `with_source_bindi
 finds six functions, including `export_documents` with verified literal and
 string-enum defaults. It also reuses the command
 module’s `HtmlImageFetchMode` enum and registered `logging.getLogger(__name__)`
-logger. It checks both preset lists against their registries, leaving only
-`err_console` to name explicitly. To generate either server, use `intpot to api`
-or `intpot to mcp` with one `--tool`, `--recover-helpers` and a `--source-binding NAME`
-for each remaining global. These flags are unreleased. Callback policy stays separate.
+logger. It checks both preset lists against their registries and reuses the
+Rich stderr console. For this pinned command you can generate either server
+without naming any globals: use `intpot to api` or `intpot to mcp` with
+`--tool convert --recover-helpers --callback-policy exclusive-informational`.
+All eleven package imports remain. Other commands may need `--source-binding NAME`.
 
 The [trkit case study](examples/external-applications/trkit.md) converts a
 packaged Turkish slug command with real text inputs and default/custom separators.

@@ -61,6 +61,105 @@ def _module_logger_targets(
     return targets
 
 
+def _stderr_console_targets(
+    tree: ast.Module, command: types.FunctionType, names: set[str]
+) -> set[str]:
+    """Reuse an existing Rich diagnostic sink, never construct or probe an output stream."""
+    module = sys.modules.get("rich.console")
+    if type(module) is not types.ModuleType:
+        return set()
+    console = vars(module).get("Console")
+    namespace = command.__globals__
+    if (
+        type(console) is not type
+        or console.__module__ != "rich.console"
+        or console.__qualname__ != "Console"
+        or namespace.get("Console") is not console
+    ):
+        return set()
+    imported = False
+    targets: set[str] = set()
+    for statement in tree.body:
+        match statement:
+            case ast.ImportFrom(module="rich.console", level=0, names=aliases):
+                imported |= any(
+                    a.name == "Console" and a.asname is None for a in aliases
+                )
+            case ast.Assign(
+                targets=[ast.Name(id=name)],
+                value=ast.Call(
+                    func=ast.Name(id="Console"),
+                    args=[],
+                    keywords=[
+                        ast.keyword(arg="stderr", value=ast.Constant(value=True))
+                    ],
+                ),
+            ) if imported and name in names:
+                value = namespace.get(name)
+                if type(value) is not console:
+                    continue
+                state = vars(value)
+                if (
+                    state.get("stderr") is True
+                    and state.get("_file", False) is None
+                    and state.get("record") is False
+                    and state.get("quiet") is False
+                    and state.get("is_jupyter") is False
+                    and not vars(console).keys() & state.keys()
+                    and type(state.get("_render_hooks")) is list
+                    and not state["_render_hooks"]
+                    and type(state.get("_live_stack")) is list
+                    and not state["_live_stack"]
+                ):
+                    targets.add(name)
+    if not targets:
+        return set()
+    # Inspect raw dispatch methods and properties without accessing the stream.
+    members = vars(console)
+    methods = (
+        "print",
+        "__enter__",
+        "__exit__",
+        "_enter_buffer",
+        "_exit_buffer",
+        "_check_buffer",
+        "_write_buffer",
+        "_render_buffer",
+    )
+    dispatch = [(name, members.get(name)) for name in methods]
+    for name in ("file", "_buffer", "_buffer_index"):
+        descriptor = members.get(name)
+        if type(descriptor) is not property:
+            return set()
+        dispatch.append((name, descriptor.fget))
+        if name == "_buffer_index":
+            dispatch.append((name, descriptor.fset))
+    for member, fn in dispatch:
+        if (
+            type(fn) is not types.FunctionType
+            or fn.__globals__ is not vars(module)
+            or fn.__qualname__ != f"Console.{member}"
+            or callable_source_location(fn) is None
+        ):
+            return set()
+    # An alias, method reference or other use would expose more than diagnostic printing.
+    receivers = {
+        node.func.value
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr == "print"
+    }
+    for node in ast.walk(tree):
+        if (
+            isinstance(node, ast.Name)
+            and isinstance(node.ctx, ast.Load)
+            and node not in receivers
+        ):
+            targets.discard(node.id)
+    return targets
+
+
 def _enum_default_matches(
     name: str,
     member: str,
@@ -311,7 +410,7 @@ def _registry_targets(
 
 
 def verified_package_helpers(command: types.FunctionType, names: set[str]) -> set[str]:
-    """Select functions, module loggers and verified registry key lists for opt-in package imports."""
+    """Select verified package globals for opt-in imports."""
     location, digest = _verified_callable_source(command)
     if location is None:
         return set()
@@ -340,6 +439,8 @@ def verified_package_helpers(command: types.FunctionType, names: set[str]) -> se
 
     unique = {name for name in names if writes[name] == 1}
     helpers = _registry_targets(tree, command, unique, writes)
+    if writes["Console"] == 1:
+        helpers.update(_stderr_console_targets(tree, command, unique))
     if writes["logging"] == 1 and not writes["__name__"]:
         helpers.update(_module_logger_targets(tree, command, unique))
     for name in unique:
