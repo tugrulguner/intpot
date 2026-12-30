@@ -1,6 +1,7 @@
 """Consumer tests for explicitly captured CLI helper output."""
 
 import asyncio
+import base64
 import inspect
 import os
 import runpy
@@ -156,6 +157,134 @@ def test_capture_is_explicit(printer, tmp_path):
                     error = client.post("/show", json=value)
                     assert error.status_code == 500
                     assert "private" not in error.text
+
+
+@pytest.fixture
+def binary_app(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(tmp_path))
+    monkeypatch.setenv("PYTHONPATH", str(tmp_path))
+    (tmp_path / "binary_helper.py").write_text(r"""import sys
+
+def emit(value, parts, *, dest, tag):
+    print('private', file=sys.stderr)
+    data = b'\xff\x00\r\n' + tag.encode() + value.encode() + b''.join(x.encode() for x in parts or [])
+    if value == 'limit':
+        data = b'x' * 1048576
+    if dest is not None:
+        dest.write_bytes(data)
+        return
+    sys.stdout.flush()
+    sys.stdout.buffer.write(data)
+    sys.stdout.buffer.flush()
+    if value == 'fail':
+        raise RuntimeError('private')
+    if value == 'mixed':
+        print('private')
+    if value == 'large':
+        try:
+            sys.stdout.buffer.write(b'x' * 1048576)
+        except ValueError:
+            pass
+    if value == 'seek':
+        sys.stdout.buffer.seek(0)
+        sys.stdout.buffer.write(b'x')
+""")
+    source = tmp_path / "binary_source.py"
+    source.write_text("""import typer
+from pathlib import Path
+import binary_helper
+app = typer.Typer()
+@app.command()
+def export(value: str, parts: list[str] | None = typer.Argument(None), tag: str = '!', dest: Path | None = None):
+    binary_helper.emit(value, parts, dest=dest, tag=tag)
+""")
+    try:
+        yield intpot.load(source)
+    finally:
+        sys.modules.pop("binary_helper", None)
+
+
+def test_binary_http(binary_app, tmp_path):
+    args = {"value": "hé", "parts": ["b", "a", "a"]}
+    expected = b"\xff\x00\r\n!h\xc3\xa9baa"
+    native = CliRunner().invoke(binary_app.app, ["hé", "b", "a", "a"])
+    assert native.exit_code == 0 and native.stdout_bytes == expected
+    original = binary_app.schema
+    api = binary_app.capture_stdout(binary=True).write(tmp_path / "web.py", "api")
+    assert binary_app.schema is original
+    with TestClient(
+        runpy.run_path(str(api))["app"], raise_server_exceptions=False
+    ) as http:
+        response = http.post("/export", json=args)
+        assert response.status_code == 200, response.text
+        assert base64.b64decode(response.json()["result"], validate=True) == expected
+        dest = tmp_path / "out.bin"
+        assert http.post("/export", json={**args, "dest": str(dest)}).json() == {
+            "result": ""
+        }
+        assert dest.read_bytes() == expected
+        limit = http.post("/export", json={"value": "limit"})
+        assert base64.b64decode(limit.json()["result"], validate=True) == b"x" * 1048576
+        for value in ("mixed", "large", "fail", "seek"):
+            error = http.post("/export", json={"value": value})
+            assert error.status_code == 500 and "private" not in error.text
+
+
+def test_binary_stdio(binary_app, tmp_path):
+    server = binary_app.capture_stdout(binary=True).write(
+        tmp_path / "binary_server.py", "mcp"
+    )
+
+    async def exercise():
+        transport = PythonStdioTransport(
+            server, python_cmd=sys.executable, env={"PYTHONPATH": str(tmp_path)}
+        )
+        async with Client(transport) as client:
+            for value in ("mixed", "large", "fail"):
+                result = await client.call_tool(
+                    "export", {"value": value}, raise_on_error=False
+                )
+                assert result.is_error and "private" not in str(result.content)
+            for value in ("first", "second"):
+                result = await client.call_tool("export", {"value": value, "tag": "?"})
+                item = result.content[0]
+                assert not result.is_error and item.type == "text"
+                assert (
+                    base64.b64decode(item.text, validate=True)
+                    == b"\xff\x00\r\n?" + value.encode()
+                )
+
+    asyncio.run(exercise())
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        "value, extra=value",
+        "value, extra='x'",
+        "value, **extra",
+        "value",
+        "extra, value",
+    ],
+)
+def test_binary_refuses_indirect_arguments(tmp_path, call):
+    source = tmp_path / "invalid.py"
+    source.write_text(
+        "import typer, os\napp = typer.Typer()\n@app.command()\n"
+        f"def show(value: str, extra: str):\n    os.write({call})\n"
+    )
+    dest = tmp_path / "new" / "app.py"
+    with pytest.raises(ValueError, match="Capture requires"):
+        captured = intpot.load(source).capture_stdout(binary=True)
+        captured.write(dest, "api", allow_scaffold=True)
+    assert not dest.parent.exists()
+
+
+def test_binary_opt_in(binary_app):
+    with pytest.raises(TypeError, match="binary"):
+        binary_app.capture_stdout(binary="false")
+    with pytest.raises(ValueError, match="positional"):
+        binary_app.capture_stdout()
 
 
 def test_concurrent_http_capture(printer, tmp_path):

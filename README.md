@@ -360,6 +360,12 @@ generating HTTP or MCP. The [pdfly text example](examples/README.md#pdfly-text-v
 compares the returned strings with native output. Use only for trusted helpers:
 all printed text is returned, including any diagnostics printed to stdout.
 
+In this checkout (unreleased), `.capture_stdout(binary=True)` returns a trusted
+helper’s binary stdout as Base64 in HTTP `result` and MCP text. The
+[pdfly cat example](examples/README.md#pdfly-cat-v0180) compares decoded PDFs
+byte for byte with native stdout. The limit is 1 MiB per call, not a streaming
+or file-upload interface.
+
 The [Docling experiment](examples/external-applications/docling.md) compares native
 HTML, Markdown and CSV conversions with generated HTTP and MCP. In v0.18.0,
 the selected command uses `.with_source_bindings(...)` to import explicitly named

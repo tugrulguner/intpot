@@ -142,6 +142,11 @@ Prefer `--json` when you need to reason about the result programmatically.
 
 ## Things to know
 
+- **Binary stdout (unreleased):** For trusted forwarded CLI commands such as
+  pdfly `cat`, use the Python method `.capture_stdout(binary=True)` to return
+  Base64 in HTTP `result` and MCP text (1 MiB before encoding). There is no
+  conversion flag. Never write raw PDF bytes to a stdio MCP connection.
+
 - **Detection imports the source file.** `intpot to ...` and `intpot inspect` execute the
   module to find the app instance, so arbitrary module-level code still runs. `--dry-run`
   only prevents generated output files from being written; it is not a sandbox. Only
