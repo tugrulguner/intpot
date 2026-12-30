@@ -1,10 +1,12 @@
 """Compare pdfly 0.7.0 cat with generated HTTP and stdio MCP, using local files.
 
 Requires the v0.18.0 source checkout with pdfly installed; see examples/README.md.
-Only explicit output paths are tested. Never send PDF bytes over stdio MCP.
+The unreleased --binary mode checks Base64 replies as well as explicit paths.
 """
 
+import argparse
 import asyncio
+import base64
 import socket
 import subprocess
 import sys
@@ -19,9 +21,11 @@ from pypdf import PdfReader, PdfWriter
 import intpot
 
 
-async def main(root: Path) -> None:
+async def main(root: Path, binary: bool = False) -> None:
     root.mkdir(parents=True, exist_ok=False)
     selected = intpot.load(pdfly.cli.__file__).select("cat")
+    if binary:
+        selected = selected.capture_stdout(binary=True)
     selected.write(root / "cat_http.py", "api")
     server = root / "cat_stdio.py"
     selected.write(server, "mcp")
@@ -71,6 +75,29 @@ async def main(root: Path) -> None:
                 response.raise_for_status()
                 result = await mcp.call_tool("cat", {**args, "output": str(stdio)})
                 assert not result.is_error
+                if binary:
+                    assert response.json() == {"result": ""}
+                    assert not result.content or result.content[0].text == ""
+                    expected = subprocess.run(
+                        [cli, "cat", source, *tail],
+                        check=True,
+                        capture_output=True,
+                        timeout=20,
+                    ).stdout
+                    reply = (await http.post("/cat", json=args)).raise_for_status()
+                    tool = await mcp.call_tool("cat", args)
+                    assert not tool.is_error and len(tool.content) == 1
+                    item = tool.content[0]
+                    assert item.type == "text"
+                    for encoded in (reply.json()["result"], item.text):
+                        assert base64.b64decode(encoded, validate=True) == expected
+                    assert (
+                        expected
+                        == native.read_bytes()
+                        == api.read_bytes()
+                        == stdio.read_bytes()
+                    )
+                    print(case, len(expected), "native bytes matched over HTTP and MCP")
                 for output in (native, api, stdio):
                     pages = PdfReader(output).pages
                     assert [(p.mediabox.width, p.mediabox.height) for p in pages] == [
@@ -87,4 +114,10 @@ async def main(root: Path) -> None:
 
 
 if __name__ == "__main__":
-    asyncio.run(main(Path(sys.argv[1]).resolve()))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("root", type=Path)
+    parser.add_argument(
+        "--binary", action="store_true", help="test Base64 stdout capture (unreleased)"
+    )
+    options = parser.parse_args()
+    asyncio.run(main(options.root.resolve(), options.binary))

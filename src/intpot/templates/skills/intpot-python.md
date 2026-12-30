@@ -289,6 +289,15 @@ in Intpot v0.17.0 and later.
 that declared one, otherwise `None`.
 
 
+**Binary CLI results (unreleased):** `app.select("cat").capture_stdout(binary=True)`
+returns Base64 in HTTP `result` and MCP text. Decode with `base64.b64decode(value,
+validate=True)`. Use only for a trusted synchronous imported helper forwarding
+all inputs once (positional prefix, then direct keyword values). Supported scalar
+inputs and plain CLI string lists qualify. Only `sys.stdout.buffer` writes are
+captured, not raw descriptors or stderr. Text writes, over 1 MiB or a 15-second
+timeout fail the call. Explicit file writes may yield an empty payload and are
+not rolled back. This does not enable uploads or protect server-local paths.
+
 **Printed CLI results (v0.18.0):** Use `app.select("meta").capture_stdout()` only
 for trusted CLI commands forwarding all scalar arguments in order to one
 installed synchronous module helper. HTTP `result` and MCP text include all

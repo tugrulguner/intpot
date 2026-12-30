@@ -177,6 +177,15 @@ server-local `output` path: pdfly otherwise writes binary data to stdout, which
 would disrupt stdio MCP. This is not an upload service, a path-validation
 guarantee or a full-app conversion. The generated servers still require pdfly.
 
+**Checkout only (unreleased):** To return a PDF without an `output` path, run
+`uv run --no-sync python examples/external_pdfly_cat.py pdfly-binary --binary`.
+The driver uses `intpot.load(pdfly.cli.__file__).select("cat").capture_stdout(binary=True)`
+before writing both servers. It checks the same explicit files, then omits
+`output`, decodes HTTP `result` and MCP text with `base64.b64decode(value, validate=True)`
+and compares both to native stdout. With an explicit file, the captured payload
+is empty. Only use trusted helpers: all bytes written to `sys.stdout.buffer`
+are disclosed. The limit is 1 MiB and the worker timeout is 15 seconds.
+
 <a id="plain-string-list-file-manifest-unreleased"></a>
 ### Plain string-list file manifest (v0.17.0)
 

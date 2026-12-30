@@ -106,6 +106,22 @@ text. JSON stays text. The limit is 1,048,576 characters. Binary streams, raw
 file descriptor writes and stderr are not results. Only use trusted helpers
 whose entire printed output can be disclosed. This is not a sandbox.
 
+## Binary CLI results (unreleased, Python API)
+
+For a trusted helper that writes bytes to `sys.stdout.buffer`, use
+`app.select("cat").capture_stdout(binary=True)` before generating the servers.
+Decode HTTP `result` or MCP text with `base64.b64decode(value, validate=True)`.
+An explicit server-local destination can leave stdout empty. Intpot does not
+read that file back. Only use this mode when the entire stream is safe to share.
+
+The command must forward each input exactly once to one synchronous imported
+helper. Positional inputs come first in signature order; remaining inputs can
+be passed directly by keyword. In addition to the scalar inputs above, this
+mode accepts supported plain string lists. The worker rejects text writes,
+helper failures and output over 1,048,576 bytes. The 15-second timeout does
+not roll back file changes. This is not streaming: stderr, raw file descriptor
+writes and output from subprocesses are not captured as results.
+
 <a id="scalar-cli-paths-unreleased"></a>
 
 ## Scalar CLI paths (v0.18.0)
@@ -143,8 +159,9 @@ omission follows the installed source normalizer (`None` on modern Typer, `[]` o
 legacy floor). Outer `Optional[list[str]]` repeatable options are also supported.
 Intpot v0.18.0 also accepts optional variadic `list[str] | None` arguments with a
 `None` default, preserving omission without imposing a minimum. For example, pdfly
-`cat` takes optional filenames and ranges. Always supply an output file in that
-workflow; its binary stdout mode is incompatible with stdio MCP.
+`cat` takes optional filenames and ranges. Supply an output file unless you
+explicitly enable binary capture in the unreleased checkout. Raw PDF bytes
+would interfere with the stdio MCP protocol.
 Required repeatable options, other optional positional/nested collections, nullable elements,
 and context/environment/prompt/parser/factory-dependent forms refuse before writes.
 There is no unsupported-collection marker or specialized exception. This does not
