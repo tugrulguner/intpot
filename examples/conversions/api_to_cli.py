@@ -7,7 +7,7 @@ import inspect as _intpot_cli_inspect
 
 import typer as _intpot_cli_typer
 
-app = _intpot_cli_typer.Typer(name='api_app', help='api_app — powered by intpot')
+app = _intpot_cli_typer.Typer(name='api_app', help='api_app \u2014 powered by intpot')
 _intpot_required = object()
 
 
