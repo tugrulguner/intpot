@@ -18,7 +18,7 @@ def reservation_cost(quantity: int, packs: int) -> int:
         raise ValueError('reservation exceeds available stock')
     return quantity * packs * UNIT_PRICE
 
-app = _intpot_cli_typer.Typer(name='inventory', help='inventory — powered by intpot')
+app = _intpot_cli_typer.Typer(name='inventory', help='inventory \u2014 powered by intpot')
 _intpot_required = object()
 
 

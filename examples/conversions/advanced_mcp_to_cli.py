@@ -11,7 +11,7 @@ import inspect as _intpot_cli_inspect
 
 import typer as _intpot_cli_typer
 
-app = _intpot_cli_typer.Typer(name='notes-server', help='notes-server — powered by intpot')
+app = _intpot_cli_typer.Typer(name='notes-server', help='notes-server \u2014 powered by intpot')
 _intpot_required = object()
 
 

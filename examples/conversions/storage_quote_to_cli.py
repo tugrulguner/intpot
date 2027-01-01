@@ -18,7 +18,7 @@ def storage_cost(size_gb: int, days: int, replicas: int) -> float:
         raise ValueError('replicated storage exceeds capacity')
     return round(size_gb * days * replicas * DAILY_RATE, 2)
 
-app = _intpot_cli_typer.Typer(name='storage_quote', help='storage_quote — powered by intpot')
+app = _intpot_cli_typer.Typer(name='storage_quote', help='storage_quote \u2014 powered by intpot')
 _intpot_required = object()
 
 

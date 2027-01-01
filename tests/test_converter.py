@@ -425,7 +425,10 @@ def test_write_cli_with_recovered_helper_runs_in_non_utf8_encodings(tmp_path):
         """Greet someone using a helper."""
         return _format_helper_greeting(name)
 
-    for enc, expected_header in (("ascii", "# -*- coding: ascii -*-"), ("latin-1", "# -*- coding: iso8859-1 -*-")):
+    for enc, expected_header in (
+        ("ascii", "# -*- coding: ascii -*-"),
+        ("latin-1", "# -*- coding: iso8859-1 -*-"),
+    ):
         out = tmp_path / enc / "cli_helper.py"
         intpot.load(mcp).write(out, "cli", encoding=enc, overwrite=False)
         assert out.read_text(encoding=enc).splitlines()[0] == expected_header
