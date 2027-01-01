@@ -204,6 +204,111 @@ def export(value: str, parts: list[str] | None = typer.Argument(None), tag: str 
         sys.modules.pop("binary_helper", None)
 
 
+@pytest.mark.parametrize("target", ["api", "mcp"])
+@pytest.mark.parametrize("mode", ["binary", "text"])
+def test_capture_cli_matches_python(target, mode, printer, binary_app, tmp_path):
+    from intpot.cli import app
+
+    binary = mode == "binary"
+    source, name = (binary_app, "export") if binary else (printer, "show")
+    destination = tmp_path / "new" / f"generated_{target}.py"
+    args = [
+        "to",
+        target,
+        str(source.source_path),
+        "--tool",
+        name,
+        "--capture-stdout",
+        mode,
+        "-o",
+        str(destination),
+    ]
+    expected = (
+        source.select(name)
+        .capture_stdout(binary=binary)
+        .write(tmp_path / "control.py", target)
+    )
+    preview = CliRunner().invoke(app, [*args, "--dry-run"])
+    assert preview.exit_code == 0 and expected.read_text() in preview.stdout
+    assert not destination.parent.exists()
+    result = CliRunner().invoke(app, args)
+    assert result.exit_code == 0, result.output
+    assert destination.read_bytes() == expected.read_bytes()
+
+
+@pytest.mark.parametrize("target", ["api", "mcp"])
+def test_capture_cli_refusals(target, tmp_path):
+    from intpot.cli import app
+
+    sentinel = tmp_path / "imported"
+    source = tmp_path / "invalid_capture.py"
+    source.write_text(f"""import typer
+from pathlib import Path
+Path({str(sentinel)!r}).touch()
+app = typer.Typer()
+@app.command()
+def show(value: str):
+    print(value)
+""")
+    destination = tmp_path / "new" / "app.py"
+    base = ["to", target, "--output", str(destination), "--allow-scaffold"]
+    select = ["--tool", "show"]
+    capture = ["--capture-stdout", "binary"]
+    for path, flags, message in [
+        (source, [*select, "--capture-stdout", "raw"], "text or binary"),
+        (source, capture, "exactly one --tool"),
+        (source, [*select, *select, *capture], "exactly one --tool"),
+        (tmp_path, [*select, *capture], "one file"),
+        (source, [*select, *capture, "--recover-helpers"], "cannot be combined"),
+        (source, [*select, *capture, "--source-binding", "x"], "cannot be combined"),
+        (
+            source,
+            [*select, *capture, "--callback-policy", "exclusive-informational"],
+            "cannot be combined",
+        ),
+    ]:
+        result = CliRunner().invoke(app, [*base, str(path), *flags])
+        assert result.exit_code == 1 and message in result.output, result.output
+        assert not sentinel.exists() and not destination.parent.exists()
+    result = CliRunner().invoke(app, [*base, str(source), *select, *capture])
+    assert result.exit_code == 1 and "Capture requires" in result.output
+    assert sentinel.exists() and not destination.parent.exists()
+
+
+@pytest.mark.parametrize("target", ["api", "mcp"])
+def test_capture_preserves_callback_refusal(tmp_path, target):
+    from intpot.cli import app
+
+    source = tmp_path / "guarded.py"
+    source.write_text("""import typer
+import os
+app = typer.Typer()
+def validate(value):
+    return value
+@app.command()
+def show(value: str = typer.Option('', callback=validate)):
+    os.getenv(value)
+""")
+    dest = tmp_path / "new" / "app.py"
+    result = CliRunner().invoke(
+        app,
+        [
+            "to",
+            target,
+            str(source),
+            "--tool",
+            "show",
+            "--capture-stdout",
+            "text",
+            "--allow-scaffold",
+            "-o",
+            str(dest),
+        ],
+    )
+    assert result.exit_code == 1 and "callback" in result.output.lower(), result.output
+    assert not dest.parent.exists()
+
+
 def test_binary_http(binary_app, tmp_path):
     args = {"value": "hé", "parts": ["b", "a", "a"]}
     expected = b"\xff\x00\r\n!h\xc3\xa9baa"

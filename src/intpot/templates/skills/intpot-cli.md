@@ -132,6 +132,7 @@ Prefer `--json` when you need to reason about the result programmatically.
 | `--dry-run` | `to *` | Preview generated code without writing files |
 | `--tool NAME` | `to *` | Select exact canonical tool names; repeatable. Ordinary flat Typer apps can skip inspection of unselected parameters; selected guards still apply (v0.17.0+) |
 | `--callback-policy exclusive-informational` | `to api`, `to mcp`, `inspect` | Explicitly qualify exclusive informational CLI callbacks; ordinary calls remain typed and unqualified callbacks still refuse (v0.17.0+) |
+| `--capture-stdout text` or `--capture-stdout binary` | `to api`, `to mcp` | Unreleased. Return all printed text or Base64 from one trusted CLI file and exactly one `--tool`. Do not combine with source bindings, helper recovery or callback policy. |
 | `--source-binding NAME` | `to api`, `to mcp` | Unreleased. Repeat for missing globals in one trusted CLI package file with one `--tool`. Imports run package code; keep it installed. |
 | `--recover-helpers` | `to api`, `to mcp` | Unreleased. Import verified helpers (including checked literal and local string-enum defaults), live string-enum parameter types, registered `logging.getLogger(__name__)` loggers, verified registry key lists and direct Rich `Console(stderr=True)` instances used only for `.print(...)` from the same command module. Does not enable callbacks. |
 | `--allow-scaffold` | `to *` | Opt in to `NotImplementedError` stubs when source recovery fails |
@@ -143,9 +144,9 @@ Prefer `--json` when you need to reason about the result programmatically.
 ## Things to know
 
 - **Binary stdout (unreleased):** For trusted forwarded CLI commands such as
-  pdfly `cat`, use the Python method `.capture_stdout(binary=True)` to return
-  Base64 in HTTP `result` and MCP text (1 MiB before encoding). There is no
-  conversion flag. Never write raw PDF bytes to a stdio MCP connection.
+  pdfly `cat`, pass `--tool cat --capture-stdout binary` to return Base64 in HTTP
+  `result` and MCP text (1 MiB before encoding). Never write raw PDF bytes to a
+  stdio MCP connection. Use `--capture-stdout text` only for text helpers.
 
 - **Detection imports the source file.** `intpot to ...` and `intpot inspect` execute the
   module to find the app instance, so arbitrary module-level code still runs. `--dry-run`
