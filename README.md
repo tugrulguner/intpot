@@ -364,6 +364,14 @@ generating HTTP or MCP. The [pdfly text example](examples/README.md#pdfly-text-v
 compares the returned strings with native output. Use only for trusted helpers:
 all printed text is returned, including any diagnostics printed to stdout.
 
+In this checkout (unreleased), `.capture_stdout(binary=True)` returns a trusted
+helper’s binary stdout as Base64 in HTTP `result` and MCP text. The
+[pdfly cat example](examples/README.md#pdfly-cat-v0180) compares decoded PDFs
+byte for byte with native stdout. The limit is 1 MiB per call, not a streaming
+or file-upload interface. You can also generate either server directly with
+`intpot to api` or `intpot to mcp`: pass `--tool cat --capture-stdout binary`
+for PDF bytes or `--tool meta --capture-stdout text` for printed metadata.
+
 The [Docling experiment](examples/external-applications/docling.md) compares native
 HTML, Markdown and CSV conversions with generated HTTP and MCP. In v0.18.0,
 the selected command uses `.with_source_bindings(...)` to import explicitly named
@@ -374,9 +382,11 @@ In this checkout only (unreleased), `recover_helpers=True` on `with_source_bindi
 finds six functions, including `export_documents` with verified literal and
 string-enum defaults. It also reuses the command
 module’s `HtmlImageFetchMode` enum and registered `logging.getLogger(__name__)`
-logger. You still name three globals. To generate either server, use `intpot to api`
-or `intpot to mcp` with one `--tool`, `--recover-helpers` and a `--source-binding NAME`
-for each remaining global. These flags are unreleased. Callback policy stays separate.
+logger. It checks both preset lists against their registries and reuses the
+Rich stderr console. For this pinned command you can generate either server
+without naming any globals: use `intpot to api` or `intpot to mcp` with
+`--tool convert --recover-helpers --callback-policy exclusive-informational`.
+All eleven package imports remain. Other commands may need `--source-binding NAME`.
 
 The [trkit case study](examples/external-applications/trkit.md) converts a
 packaged Turkish slug command with real text inputs and default/custom separators.

@@ -118,8 +118,6 @@ source_file="$VIRTUAL_ENV/lib/python3.11/site-packages/docling/cli/main.py"
 for target in api mcp; do
   intpot to "$target" "$source_file" --tool convert \
     --callback-policy exclusive-informational --recover-helpers \
-    --source-binding chart_extraction_preset_ids --source-binding err_console \
-    --source-binding vlm_preset_ids \
     --output "doc_${target}.py" || break
 done
 ```
@@ -141,7 +139,7 @@ The driver also repeats both commands with `--callback-policy exclusive-informat
 and separate destinations. On Python 3.11, all three callbacks now pass the opt-in
 source checks, including the local table printer inside the plugin callback.
 Callback policy alone leaves missing bindings and writes no file. The CLI and
-Python recipes now name three globals instead of eleven. Both servers still import
+Python recipes no longer name individual globals. Both servers still import
 all eleven from the installed command module:
 
 - `recover_helpers=True` finds `_expand_from_formats`, `_is_office_lock_file`,
@@ -157,19 +155,32 @@ all eleven from the installed command module:
 - `export_documents` has literal defaults and `ChunkerType.HYBRID`. Intpot checks
   the live defaults against the function and enum declarations. It imports the
   function rather than copying it or evaluating its default expressions.
-- `err_console` is an initialized console.
-  `chart_extraction_preset_ids` and `vlm_preset_ids` are computed lists.
-  These three remain explicit in `BINDINGS`.
+- `chart_extraction_preset_ids` and `vlm_preset_ids` come from class methods
+  returning `list(cls._presets.keys())`. Intpot verifies the method source and
+  compares the existing string lists with the dictionaries in order. It does not
+  call those methods again. A mismatch requires an explicit binding.
+- `err_console` is a direct `Console(stderr=True)` from `rich.console`, used
+  only for `.print(...)` diagnostics. Recovery checks the existing instance and
+  the print and buffer methods and properties without calling the constructor
+  or reading the stream. It rejects Jupyter display, redirected output,
+  replaced dispatch methods, recording, quiet mode, active
+  render hooks or live displays. If the installed Rich state cannot be verified,
+  review the binding and pass `--source-binding err_console` explicitly.
+
+The checkout driver also sends an unknown chart preset and an unknown VLM model
+with `--pipeline vlm`. Native Docling lists available presets and exits 2 and 1,
+respectively. Both generated transports must fail without creating a destination
+(HTTP 500 and MCP tool error). This checks rejection and file effects, not identical
+error text across transports.
 
 ```python
 import docling.cli.main as module
 import intpot
-from external_docling import BINDINGS  # run from examples/
 
 policy = "exclusive-informational"
 selected = intpot.load(module.__file__).select("convert")
 bound = selected.with_source_bindings(
-    module, *BINDINGS, recover_helpers=True, callback_policy=policy
+    module, recover_helpers=True, callback_policy=policy
 )
 bound.write("doc_api.py", "api", callback_policy=policy)
 bound.write("doc_mcp.py", "mcp", callback_policy=policy)

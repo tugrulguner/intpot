@@ -782,7 +782,9 @@ class IntpotApp:
         without decorators, allowing verified immutable literals and local
         string-enum member defaults. Also reuse the command module's captured
         string-enum parameter types and registered logging.getLogger(__name__)
-        loggers. Other names require explicit selection.
+        loggers, plus string lists matching verified registry keys in order.
+        A directly declared Rich Console(stderr=True) used only for diagnostic
+        print calls can also be imported. Other names require explicit selection.
         The policy is used for assessment only. Generation still requires its
         own opt-in. Imports run the installed package, not a copy of its state.
         """
@@ -860,8 +862,10 @@ class IntpotApp:
         adapted.__dict__["schema"] = replace(snapshot, tools=(bound,))
         return adapted
 
-    def capture_stdout(self) -> IntpotApp:
-        """Opt into isolated text output for forwarded CLI helper calls."""
+    def capture_stdout(self, *, binary: bool = False) -> IntpotApp:
+        """Capture a trusted helper's stdout as text or, for binary streams, Base64."""
+        if type(binary) is not bool:
+            raise TypeError("binary must be a bool")
         from intpot.core.stdout_capture import capture_schema
 
         snapshot = self.schema
@@ -871,7 +875,7 @@ class IntpotApp:
         for target in (SourceType.API, SourceType.MCP):
             project_schema(snapshot, target)
         captured = IntpotApp(self.source_type, self.app, self.source_path)
-        captured.__dict__["schema"] = capture_schema(snapshot)
+        captured.__dict__["schema"] = capture_schema(snapshot, binary=binary)
         return captured
 
     def assess(self, *, callback_policy: str | None = None) -> dict[str, Any]:

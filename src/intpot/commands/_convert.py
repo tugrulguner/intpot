@@ -49,7 +49,15 @@ def recover_helpers_option() -> Any:
     return conversion_option(
         False,
         "--recover-helpers",
-        help="Import verified functions, parameter enums and module loggers (one trusted --tool)",
+        help="Import verified functions, parameter enums, module loggers, registry key lists and Rich stderr consoles (one trusted --tool)",
+    )
+
+
+def capture_stdout_option() -> Any:
+    return conversion_option(
+        None,
+        "--capture-stdout",
+        help="Return a trusted helper's entire stdout as text or binary (Base64). Requires one --tool.",
     )
 
 
@@ -73,11 +81,14 @@ def _schema_or_exit(
     callback_policy: str | None = None,
     bindings: list[str] | None = None,
     recover_helpers: bool = False,
+    capture_stdout: str | None = None,
 ):
     try:
         application = IntpotApp(source_type, app_instance, source_path=source_path)
         if tools is not None:
             application = application.select(*tools)
+        if capture_stdout is not None:
+            application = application.capture_stdout(binary=capture_stdout == "binary")
         if bindings or recover_helpers:
             from intpot.core.detector import _package_import_target
 
@@ -124,7 +135,7 @@ def _schema_or_exit(
             typer.echo(
                 "For one trusted package command, use --tool NAME and review "
                 "each missing global before adding --source-binding NAME. "
-                "Use --recover-helpers for verified functions, parameter enums and module loggers.",
+                "Use --recover-helpers for verified functions, parameter enums, module loggers, registry key lists and Rich stderr consoles.",
                 err=True,
             )
         raise typer.Exit(1) from None
@@ -197,6 +208,7 @@ def convert(
     callback_policy: str | None = None,
     bindings: list[str] | None = None,
     recover_helpers: bool = False,
+    capture_stdout: str | None = None,
 ) -> None:
     """Shared conversion logic for all `intpot to *` commands.
 
@@ -220,6 +232,22 @@ def convert(
         SourceType.API: APIGenerator,
     }
     generator = generators[target]()
+
+    if capture_stdout is not None:
+        if capture_stdout not in ("text", "binary"):
+            typer.echo("--capture-stdout requires text or binary", err=True)
+            raise typer.Exit(1)
+        if source.is_dir() or len(tools or []) != 1:
+            typer.echo(
+                "--capture-stdout requires one file and exactly one --tool", err=True
+            )
+            raise typer.Exit(1)
+        if bindings or recover_helpers or callback_policy is not None:
+            typer.echo(
+                "--capture-stdout cannot be combined with source bindings, helper recovery or callback policies",
+                err=True,
+            )
+            raise typer.Exit(1)
 
     if (bindings or recover_helpers) and (source.is_dir() or len(tools or []) != 1):
         typer.echo("Source bindings require one file and exactly one --tool", err=True)
@@ -300,6 +328,7 @@ def convert(
         callback_policy=callback_policy,
         bindings=bindings,
         recover_helpers=recover_helpers,
+        capture_stdout=capture_stdout,
     )
     code = generator.generate(schema)
 

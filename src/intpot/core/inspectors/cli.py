@@ -22,7 +22,7 @@ from intpot.core.inspectors.base import BaseInspector
 from intpot.core.models import _SENTINEL, ParameterInfo, ToolInfo, sanitize_identifier
 from intpot.core.numeric_ranges import cli_numeric_range, cli_range_default
 from intpot.core.provenance import callable_source_metadata, inspected_callable_metadata
-from intpot.core.string_collections import cli_primitive_list
+from intpot.core.string_collections import cli_primitive_list, native_empty_list_default
 from intpot.core.string_enums import (
     StringEnumSpec,
     annotation_string_enum,
@@ -272,30 +272,7 @@ def _guard_enum_parameter_metadata(
 
 def _enum_parameter_default(spec: StringEnumSpec, default: Any) -> Any:
     if spec.many and default is None:
-        # Use only Typer's builtin converter on an empty tuple, never a source
-        # callback, enum parser or default factory. Legacy Typer yields []; newer
-        # versions preserve None. Read the installed API instead of version tags.
-        import typer.main
-
-        factory: Any = getattr(typer.main, "generate_list_convertor", None)
-        if callable(factory):
-            converter: Any
-            if "default_value" in inspect.signature(factory).parameters:
-                converter = factory(None, default_value=None)
-            else:
-                converter = factory(None)
-            default = converter(())
-        else:
-            normalize: Any = getattr(typer.main, "_normalize_collection_value", None)
-            if not callable(normalize):
-                raise TypeError("Unsupported native enum collection normalization")
-            # Typer 0.29 moved omission normalization to the command callback.
-            # Supply only builtin metadata and an empty tuple, never a source
-            # parameter, factory, parser, callback, or annotation provider.
-            metadata = types.SimpleNamespace(default=None, multiple=True, nargs=1)
-            default = normalize(metadata, ())
-        if default is not None and (type(default) is not list or default):
-            raise TypeError("Unsupported native enum collection default")
+        default = native_empty_list_default()
     return enum_default(spec, default)
 
 

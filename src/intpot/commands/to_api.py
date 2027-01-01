@@ -8,6 +8,7 @@ import typer
 
 from intpot.commands._convert import (
     callback_policy_option,
+    capture_stdout_option,
     conversion_option,
     convert,
     recover_helpers_option,
@@ -32,6 +33,7 @@ def to_api(
     ),
     tools: list[str] = tool_selection_option(),
     callback_policy: str = callback_policy_option(),
+    capture_stdout: str = capture_stdout_option(),
     bindings: list[str] = source_binding_option(),
     recover_helpers: bool = recover_helpers_option(),
     allow_scaffold: bool = conversion_option(
@@ -52,6 +54,7 @@ def to_api(
         allow_scaffold=allow_scaffold,
         tools=tools or None,
         callback_policy=callback_policy,
+        capture_stdout=capture_stdout,
         bindings=bindings or None,
         recover_helpers=recover_helpers,
     )

@@ -50,6 +50,11 @@ refuse before writes. See the runnable
 In v0.18.0, `examples/external_pdfly_cat.py` adds a file-output comparison for
 optional variadic `list[str] | None` arguments with a `None` default. It does not
 qualify binary stdout or arbitrary positional collections.
+The unreleased `--binary` example mode also compares native PDF bytes with
+Base64 decoded from HTTP and MCP. It runs both servers generated with
+`--tool cat --capture-stdout binary`, checks them against `.capture_stdout(binary=True)`
+and verifies explicit file destinations separately. The unreleased CLI also
+supports `--capture-stdout text` for one trusted forwarding command.
 The companion `examples/external_pdfly_x2pdf.py` compares required variadic
 paths across native Typer, loopback HTTP and stdio MCP, including repeated files.
 
@@ -355,11 +360,11 @@ live-versus-ejected parity remain separate executable test families.
       immutable metadata, generated type imports, and native validation since v0.17.0.
       The Docling experiment compares selected local document exports across CLI, HTTP
       and MCP with explicit package imports and informational callback handling.
-      The unreleased CLI can generate both servers with one `--tool`, repeated
-      `--source-binding NAME` and `--recover-helpers` from a trusted package file.
-      Recovery reuses the verified `HtmlImageFetchMode` parameter type, the
-      registered module logger and `export_documents` with checked literal and
-      enum defaults, leaving three explicit imports.
+      The unreleased CLI generates both servers from the trusted package with
+      `--tool convert --recover-helpers --callback-policy exclusive-informational`.
+      Recovery checks the parameter enum, module logger, helper defaults, registry
+      keys and Rich stderr console. No manual binding names are needed for this
+      command; the generated servers still import all eleven package globals.
       This is not general enum/model or full-application conversion.
 
 

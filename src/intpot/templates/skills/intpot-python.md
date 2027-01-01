@@ -246,6 +246,16 @@ It can reuse an inspected string-enum parameter type if the same
 command module still exports that exact class with unchanged members. Serialized
 metadata alone is insufficient. A direct `log = logging.getLogger(__name__)`
 assignment also qualifies if the binding is the registered module logger.
+For a direct `ids = Options.names()` assignment, recovery can also reuse a
+nonempty plain list of strings when the same-package imported class exposes a
+verified class method returning only `list(cls.registry.keys())`. The class's own
+plain dictionary must have exactly those string keys in order. Inspection does
+not rerun the method; this is a current-value check, not a history of mutations.
+Recovery also recognizes `from rich.console import Console` followed by an
+unambiguous `errors = Console(stderr=True)` used only for `errors.print(...)`.
+The existing console must have verified non-Jupyter output, unchanged print
+and buffer dispatch, and no explicit file, recording, quiet mode, live display
+or render hooks. Missing Rich state requires an explicit binding.
 Other runtime values remain explicit. This imports trusted package code and
 does not guarantee anything about its side effects.
 The unreleased `to api` and `to mcp` equivalents use one packaged file, one
@@ -288,6 +298,20 @@ in Intpot v0.17.0 and later.
 `param_source` is `ParamSource.query` / `header` / `path` / `body` for FastAPI sources
 that declared one, otherwise `None`.
 
+
+**Terminal equivalents (unreleased):** With one trusted CLI source file and one
+`--tool`, `intpot to api` and `intpot to mcp` accept `--capture-stdout text` for
+`.capture_stdout()` or `--capture-stdout binary` for `.capture_stdout(binary=True)`.
+Do not combine capture with binding, recovery or callback flags.
+
+**Binary CLI results (unreleased):** `app.select("cat").capture_stdout(binary=True)`
+returns Base64 in HTTP `result` and MCP text. Decode with `base64.b64decode(value,
+validate=True)`. Use only for a trusted synchronous imported helper forwarding
+all inputs once (positional prefix, then direct keyword values). Supported scalar
+inputs and plain CLI string lists qualify. Only `sys.stdout.buffer` writes are
+captured, not raw descriptors or stderr. Text writes, over 1 MiB or a 15-second
+timeout fail the call. Explicit file writes may yield an empty payload and are
+not rolled back. This does not enable uploads or protect server-local paths.
 
 **Printed CLI results (v0.18.0):** Use `app.select("meta").capture_stdout()` only
 for trusted CLI commands forwarding all scalar arguments in order to one

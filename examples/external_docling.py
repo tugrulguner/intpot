@@ -35,11 +35,19 @@ HTML = """<!doctype html>
 """
 
 
-BINDINGS = (
-    "chart_extraction_preset_ids",
-    "err_console",
-    "vlm_preset_ids",
-)
+REGISTRY_LISTS = {"chart_extraction_preset_ids", "vlm_preset_ids"}
+INVALID_PRESETS = {
+    "invalid-chart": (
+        {"chart_extraction_preset": "intpot_unknown"},
+        2,
+        "Unknown chart extraction preset",
+    ),
+    "invalid-vlm": (
+        {"pipeline": "vlm", "vlm_model": "intpot_unknown"},
+        1,
+        "VLM preset",
+    ),
+}
 
 
 # Relative sources in invocation order, followed by expected Markdown markers.
@@ -61,6 +69,7 @@ MIXED_CASES = {
     "partial-never": (MIXED_SOURCES, ("md", "json_docling", "csv")),
 }
 HTTP_ERRORS = {
+    **dict.fromkeys(INVALID_PRESETS, 500),
     "missing": 500,
     "mixed-missing": 500,
     "invalid-format": 422,
@@ -309,6 +318,24 @@ def run(checkout: Path, output: Path) -> dict[str, Any]:
                 raise RuntimeError(f"CSV content changed for {case}")
             if effects != snapshot(output / "native-formats"):
                 raise RuntimeError(f"Partial failure changed valid exports: {case}")
+        for case, (params, expected, marker) in INVALID_PRESETS.items():
+            name = f"native-{case}"
+            destination = output / name
+            options = [
+                arg
+                for k, v in params.items()
+                for arg in ("--" + k.replace("_", "-"), v)
+            ]
+            status = native(name, fixture, destination, *options)
+            message = (output / f"{name}.stderr").read_text(encoding="utf-8")
+            if (
+                status != expected
+                or destination.exists()
+                or marker not in message
+                or "intpot_unknown" not in message
+                or "Available presets:" not in message
+            ):
+                raise RuntimeError(f"Unexpected native preset rejection: {case}")
         policy_blockers = dict.fromkeys(("api", "mcp"), "missing bindings")
         for target, blocker in policy_blockers.items():
             generated = output / f"converted-{target}.py"
@@ -355,7 +382,6 @@ def run(checkout: Path, output: Path) -> dict[str, Any]:
                     f"Unexpected {name} conversion result: {code}: {error}"
                 )
             destination = output / f"doc_{target}.py"
-            flags = [arg for item in BINDINGS for arg in ("--source-binding", item)]
             code = command(
                 f"bound-{target}",
                 [
@@ -363,7 +389,6 @@ def run(checkout: Path, output: Path) -> dict[str, Any]:
                     "--callback-policy",
                     "exclusive-informational",
                     "--recover-helpers",
-                    *flags,
                     "--output",
                     str(destination),
                 ],
@@ -398,7 +423,7 @@ def verify_consumers(output: Path, report: dict[str, Any]) -> None:
     policy = "exclusive-informational"
     selected = intpot.load(module.__file__).select("convert")
     bound = selected.with_source_bindings(
-        module, *BINDINGS, recover_helpers=True, callback_policy=policy
+        module, recover_helpers=True, callback_policy=policy
     )
     api = output / "doc_api.py"
     mcp = output / "doc_mcp.py"
@@ -410,15 +435,23 @@ def verify_consumers(output: Path, report: dict[str, Any]) -> None:
     original = selected.schema.tools[0].source_imports
     added = bound.schema.tools[0].source_imports[len(original) :]
     report["source_bindings"] = [line.split()[-1] for line in added]
-    report["explicit_bindings"] = BINDINGS
-    recovered = set(report["source_bindings"]) - set(BINDINGS)
+    report["explicit_bindings"] = []
+    recovered = set(report["source_bindings"])
+    if "err_console" not in recovered:
+        raise RuntimeError("Missing recovered stderr console")
+    report["recovered_stderr_consoles"] = ["err_console"]
     if "HtmlImageFetchMode" not in recovered:
         raise RuntimeError("Missing recovered image-fetch parameter enum")
     report["recovered_enums"] = ["HtmlImageFetchMode"]
     if "_log" not in recovered:
         raise RuntimeError("Missing recovered module logger")
     report["recovered_loggers"] = ["_log"]
-    report["recovered_helpers"] = sorted(recovered - {"HtmlImageFetchMode", "_log"})
+    if not REGISTRY_LISTS.issubset(recovered):
+        raise RuntimeError("Missing recovered preset lists")
+    report["recovered_registry_lists"] = sorted(REGISTRY_LISTS)
+    report["recovered_helpers"] = sorted(
+        recovered - {"HtmlImageFetchMode", "_log", "err_console"} - REGISTRY_LISTS
+    )
     if "export_documents" not in report["recovered_helpers"]:
         raise RuntimeError("Missing recovered export helper")
     report["consumers"] = []
@@ -432,6 +465,7 @@ def verify_consumers(output: Path, report: dict[str, Any]) -> None:
             ("duplicate-md", ["md", "md"]),
             ("missing", []),
             ("invalid-format", ["md", "not-a-format"]),
+            *((name, []) for name in INVALID_PRESETS),
             *((name, []) for name in BATCHES),
             *((name, []) for name in MIXED_CASES),
         ):
@@ -457,6 +491,9 @@ def verify_consumers(output: Path, report: dict[str, Any]) -> None:
             request["from" if target == "api" else "from_formats"] = list(kinds)
             if name == "partial-never":
                 request["fail-on" if target == "api" else "fail_on"] = "never"
+            if name in INVALID_PRESETS:
+                for key, value in INVALID_PRESETS[name][0].items():
+                    request[key.replace("_", "-") if target == "api" else key] = value
             if formats:
                 request["to" if target == "api" else "to_formats"] = formats
             record: dict[str, Any] = dict(target=target, case=name, request=request)
