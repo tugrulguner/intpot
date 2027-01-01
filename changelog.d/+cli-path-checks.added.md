@@ -1,0 +1,1 @@
+Generated HTTP and MCP wrappers now check ordinary scalar Typer `Path` inputs marked `exists=True` before execution, preserving file and directory restrictions, access checks and requested path resolution.

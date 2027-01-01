@@ -19,7 +19,13 @@ from intpot.core.inspectors._utils import (
     python_type_name,
 )
 from intpot.core.inspectors.base import BaseInspector
-from intpot.core.models import _SENTINEL, ParameterInfo, ToolInfo, sanitize_identifier
+from intpot.core.models import (
+    _SENTINEL,
+    CLIPathChecks,
+    ParameterInfo,
+    ToolInfo,
+    sanitize_identifier,
+)
 from intpot.core.numeric_ranges import cli_numeric_range, cli_range_default
 from intpot.core.provenance import callable_source_metadata, inspected_callable_metadata
 from intpot.core.string_collections import cli_primitive_list, native_empty_list_default
@@ -133,13 +139,13 @@ def _plain_cli_scalar(annotation: Any, metadata: Any, type_name: str) -> bool:
 
 def _path_input(
     annotation: Any, metadata: Any, default: Any, fallback: str
-) -> tuple[str, Any]:
+) -> tuple[str, Any, CLIPathChecks | None]:
     """Preserve public pathlib names after collection validation."""
     # Python 3.13 renders list[Path] as list[pathlib._local.Path].
     if get_origin(annotation) is list:
         items = get_args(annotation)
         if len(items) == 1 and items[0] is Path:
-            return "list[pathlib.Path]", default
+            return "list[pathlib.Path]", default, None
     if annotation is Path:
         name = "pathlib.Path"
     elif get_origin(annotation) in (Union, types.UnionType):
@@ -149,16 +155,33 @@ def _path_input(
             or not any(arg is Path for arg in args)
             or not any(arg is type(None) for arg in args)
         ):
-            return fallback, default
+            return fallback, default, None
         name = "pathlib.Path | None"
     else:
-        return fallback, default
+        return fallback, default, None
     if any(
         getattr(metadata, key, None) is not None for key in ("parser", "click_type")
     ):
-        return fallback, default
+        return fallback, default, None
+    from typer.models import ArgumentInfo, OptionInfo
+
+    if (
+        (type(metadata) is ArgumentInfo or type(metadata) is OptionInfo)
+        and metadata.exists is True
+        and metadata.allow_dash is False
+        and (metadata.path_type is None or metadata.path_type is Path)
+    ):
+        checks = CLIPathChecks(
+            file_okay=metadata.file_okay,
+            dir_okay=metadata.dir_okay,
+            resolve_path=metadata.resolve_path,
+            readable=metadata.readable,
+            writable=metadata.writable,
+        )
+        # Keep the input spelling until stat, including empty strings and trailing slashes.
+        return name, default, checks
     # Generated frameworks can pass omitted defaults through without validation.
-    return name, Path(default) if type(default) is str else default
+    return name, Path(default) if type(default) is str else default, None
 
 
 def _plain_context_settings(settings: Any) -> Any:
@@ -796,7 +819,7 @@ class CLIInspector(BaseInspector):
                 enum = annotation_string_enum(annotation)
                 if enum is not None and default is not _SENTINEL:
                     default = _enum_parameter_default(enum, default)
-                type_str, default = _path_input(
+                type_str, default, path_checks = _path_input(
                     annotation, original_metadata, default, python_type_name(annotation)
                 )
                 parameters.append(
@@ -808,6 +831,7 @@ class CLIInspector(BaseInspector):
                         interface_name=parameter_interface_name,
                         aliases=aliases,
                         unsupported_callback=unsupported_callback,
+                        path_checks=path_checks,
                         plain_cli_scalar=_plain_cli_scalar(
                             original_annotation, original_metadata, type_str
                         ),
@@ -1045,11 +1069,12 @@ class CLIInspector(BaseInspector):
                     default = _enum_parameter_default(enum, default)
             informational_callback = None
             plain_cli_scalar = False
+            path_checks = None
             if original is not None:
                 original_annotation, original_metadata = _parameter_annotation_metadata(
                     original.annotation, original.default
                 )
-                type_str, default = _path_input(
+                type_str, default, path_checks = _path_input(
                     original_annotation, original_metadata, default, type_str
                 )
                 plain_cli_scalar = _plain_cli_scalar(
@@ -1076,6 +1101,7 @@ class CLIInspector(BaseInspector):
                     aliases=aliases,
                     unsupported_callback=callable(getattr(param, "callback", None)),
                     plain_cli_scalar=plain_cli_scalar,
+                    path_checks=path_checks,
                     informational_callback=informational_callback,
                     string_enum=enum,
                     minimum_items=minimum_items,

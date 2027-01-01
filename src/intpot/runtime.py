@@ -68,6 +68,7 @@ def _copy_tool_info(info: ToolInfo) -> ToolInfo:
                 string_enum=parameter.string_enum,
                 informational_callback=parameter.informational_callback,
                 minimum_items=parameter.minimum_items,
+                path_checks=parameter.path_checks,
             )
             for parameter in info.parameters
         ],

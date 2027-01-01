@@ -228,6 +228,7 @@ def _private_aliases(tools: Sequence[RenderableTool]) -> dict[str, str]:
     ):
         aliases[f"fastapi:{name}"] = unique(f"_intpot_fastapi_{name}")
     aliases["helper:required"] = unique("_intpot_required")
+    aliases["helper:path"] = unique("_intpot_checked_path")
     for tool in tools:
         if tool.function_body:
             aliases[f"impl:{tool.name}"] = unique(f"_{tool.name}_impl")
@@ -310,6 +311,7 @@ def _collect_extra_imports(
             if (
                 _plain_string_collection(parameter)
                 or parameter.type_annotation == "list[pathlib.Path]"
+                or parameter.path_checks is not None
             ):
                 default_imports.add(f"import builtins as {aliases['builtins']}")
                 if parameter.type_annotation.startswith("Optional["):
@@ -1071,6 +1073,39 @@ def _collect_support_definitions(tools: Sequence[RenderableTool]) -> list[str]:
     return definitions
 
 
+def _path_validator(name: str, *, http: bool) -> str:
+    """Check server-local inputs before entering the recovered command or worker."""
+    failure = (
+        'from fastapi import HTTPException\n    raise HTTPException(422, detail="Invalid input path") from None'
+        if http
+        else 'raise builtins.ValueError("Invalid input path") from None'
+    )
+    return f"""def {name}(path, *, file_okay, dir_okay, resolve_path, readable, writable):
+    import builtins
+    import os
+    import pathlib
+    import stat
+
+    if path is None:
+        return None
+    try:
+        if not path:
+            raise builtins.ValueError
+        if resolve_path:
+            path = os.path.realpath(path)
+        mode = os.stat(path).st_mode
+        if not (
+            (not file_okay and stat.S_ISREG(mode))
+            or (not dir_okay and stat.S_ISDIR(mode))
+            or (readable and not os.access(path, os.R_OK))
+            or (writable and not os.access(path, os.W_OK))
+        ):
+            return pathlib.Path(path)
+    except (builtins.OSError, builtins.ValueError):
+        pass
+    {failure}"""
+
+
 def render_template(template_name: str, **kwargs: object) -> str:
     tools: Sequence[RenderableTool] | None = None
     aliases: dict[str, str] = {}
@@ -1117,6 +1152,23 @@ def render_template(template_name: str, **kwargs: object) -> str:
         return _source_default(value, aliases)
 
     env.filters["cli_option_default"] = cli_option_default
+
+    def wire_type(parameter: ParameterInfo | ParameterSchema) -> str:
+        # Path('') and Path('regular-file/') lose information needed for validation.
+        if parameter.path_checks is not None:
+            return parameter.type_annotation.replace(
+                "pathlib.Path", f"{aliases['builtins']}.str"
+            )
+        return parameter_type(parameter)
+
+    def wire_default(parameter: ParameterInfo | ParameterSchema) -> str:
+        value = parameter.default
+        if parameter.path_checks is not None and isinstance(value, Path):
+            return repr(str(value))
+        return _source_default(value, aliases)
+
+    env.filters["wire_type"] = wire_type
+    env.filters["wire_default"] = wire_default
     env.filters["parameter_type"] = parameter_type
     env.filters["source_default"] = lambda value: _source_default(value, aliases)
     env.filters["fastapi_alias"] = lambda name: aliases[f"fastapi:{name}"]
@@ -1136,6 +1188,18 @@ def render_template(template_name: str, **kwargs: object) -> str:
             preserve_unmodified=preserve,
         )
     )
+
+    def checked_argument(parameter: ParameterInfo | ParameterSchema) -> str:
+        checks = parameter.path_checks
+        if checks is None:
+            return parameter.name
+        return (
+            f"{aliases['helper:path']}({parameter.name}, file_okay={checks.file_okay!r}, "
+            f"dir_okay={checks.dir_okay!r}, resolve_path={checks.resolve_path!r}, "
+            f"readable={checks.readable!r}, writable={checks.writable!r})"
+        )
+
+    env.filters["checked_argument"] = checked_argument
     env.filters["http_method"] = _http_method
     template = env.get_template(template_name)
 
@@ -1158,6 +1222,15 @@ def render_template(template_name: str, **kwargs: object) -> str:
                 "Cannot generate standalone code because retained source import "
                 f"bindings collide with generated names: {names}"
             )
+        definitions = _collect_support_definitions(tools)
+        if template_name in ("api_app.py.j2", "mcp_server.py.j2") and any(
+            p.path_checks is not None for tool in tools for p in tool.parameters
+        ):
+            definitions.append(
+                _path_validator(
+                    aliases["helper:path"], http=template_name == "api_app.py.j2"
+                )
+            )
         kwargs = dict(
             kwargs,
             generated_aliases=aliases,
@@ -1168,7 +1241,7 @@ def render_template(template_name: str, **kwargs: object) -> str:
                 for t in tools
                 for p in t.parameters
             ),
-            support_definitions=_collect_support_definitions(tools),
+            support_definitions=definitions,
         )
 
     return _normalize_blank_lines(template.render(**kwargs))
