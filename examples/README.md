@@ -177,6 +177,12 @@ server-local `output` path: pdfly otherwise writes binary data to stdout, which
 would disrupt stdio MCP. This is not an upload service, a path-validation
 guarantee or a full-app conversion. The generated servers still require pdfly.
 
+**Checkout only (unreleased):** The current driver also submits a missing file
+and a directory as the first input in both modes. Native pdfly exits 2, HTTP
+returns 422 and MCP reports an invalid input path. No destination is created.
+Only the scalar `filename` has this check, not the later filename/range strings.
+Use the tagged driver with v0.18.0 for the original file-output cases.
+
 **Checkout only (unreleased):** To return a PDF without an `output` path, run
 `uv run --no-sync python examples/external_pdfly_cat.py pdfly-binary --binary`.
 The driver generates both servers from the terminal and compares them with

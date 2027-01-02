@@ -10,7 +10,7 @@ import math
 import re
 from collections import deque
 from collections.abc import Iterable, Iterator, Mapping
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from enum import Enum
@@ -782,6 +782,29 @@ def _validate_minimum_items(annotation: str, minimum: int | None, default: Any) 
             raise ValueError("String-list default must satisfy minimum_items")
 
 
+@dataclass(frozen=True)
+class CLIPathChecks:
+    """Checks for a scalar CLI path declared with exists=True."""
+
+    file_okay: bool
+    dir_okay: bool
+    resolve_path: bool
+    readable: bool
+    writable: bool
+
+    def __post_init__(self) -> None:
+        if not all(type(value) is bool for value in vars(self).values()):
+            raise ValueError("CLI path settings must be boolean")
+
+
+def _validate_path_checks(annotation: str, checks: CLIPathChecks | None) -> None:
+    if checks is not None and (
+        type(checks) is not CLIPathChecks
+        or annotation not in {"pathlib.Path", "pathlib.Path | None"}
+    ):
+        raise ValueError("CLI path checks require a scalar Path annotation")
+
+
 @dataclass
 class ParameterInfo:
     _source_binding_name: ClassVar[str | None] = None
@@ -805,8 +828,10 @@ class ParameterInfo:
     informational_callback: InformationalCallbackSpec | None = None
     minimum_items: int | None = None
     plain_cli_scalar: bool = False
+    path_checks: CLIPathChecks | None = None
 
     def __post_init__(self) -> None:
+        _validate_path_checks(self.type_annotation, self.path_checks)
         _validate_minimum_items(self.type_annotation, self.minimum_items, self.default)
         _validate_numeric_bounds(
             self.type_annotation, self.minimum, self.maximum, self.default
@@ -941,8 +966,10 @@ class ParameterSchema:
     informational_callback: InformationalCallbackSpec | None = None
     minimum_items: int | None = None
     plain_cli_scalar: bool = False
+    path_checks: CLIPathChecks | None = None
 
     def __post_init__(self) -> None:
+        _validate_path_checks(self.type_annotation, self.path_checks)
         _validate_minimum_items(self.type_annotation, self.minimum_items, self.default)
         _validate_numeric_bounds(
             self.type_annotation, self.minimum, self.maximum, self.default
@@ -1018,6 +1045,7 @@ class ParameterSchema:
             self.string_enum,
             self.informational_callback,
             self.minimum_items,
+            self.path_checks,
         ) == (
             other.name,
             other.type_annotation,
@@ -1037,6 +1065,7 @@ class ParameterSchema:
             other.string_enum,
             other.informational_callback,
             other.minimum_items,
+            other.path_checks,
         )
 
     def __hash__(self) -> int:
@@ -1060,6 +1089,7 @@ class ParameterSchema:
                 self.string_enum,
                 self.informational_callback,
                 self.minimum_items,
+                self.path_checks,
             )
         )
 
@@ -1084,6 +1114,7 @@ class ParameterSchema:
             string_enum=parameter.string_enum,
             informational_callback=parameter.informational_callback,
             minimum_items=parameter.minimum_items,
+            path_checks=parameter.path_checks,
             plain_cli_scalar=parameter.plain_cli_scalar,
         )
 
@@ -1112,6 +1143,7 @@ class ParameterSchema:
             string_enum=self.string_enum,
             informational_callback=self.informational_callback,
             minimum_items=self.minimum_items,
+            path_checks=self.path_checks,
             plain_cli_scalar=self.plain_cli_scalar,
         )
 
@@ -1132,6 +1164,8 @@ class ParameterSchema:
             data["aliases"] = list(self.aliases)
         if self.unsupported_callback:
             data["unsupported_callback"] = True
+        if self.path_checks is not None:
+            data["path_checks"] = asdict(self.path_checks)
         if self.minimum_items is not None:
             data["minimum_items"] = self.minimum_items
         if self.minimum is not None:

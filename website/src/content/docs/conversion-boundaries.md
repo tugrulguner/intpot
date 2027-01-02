@@ -142,9 +142,28 @@ to HTTP or MCP. Generated handlers receive a `Path` instance, including for stri
 defaults; omitted `None` stays `None`. This lets handlers call methods such as
 `stat()` and `with_name()` without changing the original application.
 
-Paths refer to the server filesystem. Only accept trusted inputs. This is not a
-file transfer or sandbox mechanism and does not reproduce Typer's existence,
-permission, file/directory or resolution checks.
+The published v0.18.0 converts types without checking the filesystem.
+
+### Existing scalar paths (unreleased)
+
+For ordinary Typer arguments and options declared with `exists=True`, generated
+HTTP and MCP wrappers check server-local paths before invoking the command or
+its stdout worker. For instance, `pdfly cat` requires an existing first input,
+rejects directories and resolves symlinks. A missing or disallowed input returns
+HTTP 422 or an MCP tool error, not an error from the PDF helper.
+
+The wrapper checks supplied values and omitted path defaults on every request.
+It rejects empty strings, leaves nullable `None` alone, applies `resolve_path`
+when requested and checks `file_okay`, `dir_okay`, `readable` and `writable`.
+The command receives a `Path`, not a string. Leave `path_type` unset or use
+`path_type=Path`. Other overrides such as `path_type=str` stop conversion
+before either server is written because Typer versions disagree on the type
+passed to the command. These checks do not extend to
+path lists, later filename/range strings, custom parsers, `allow_dash=True`,
+paths without `exists=True` or the separate informational callback adapter.
+
+Only accept trusted paths. A file may change after the check. This does not
+restrict access to a particular directory, authorize access or transfer files.
 
 <a id="required-cli-path-lists-unreleased"></a>
 

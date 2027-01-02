@@ -55,6 +55,9 @@ Base64 decoded from HTTP and MCP. It runs both servers generated with
 `--tool cat --capture-stdout binary`, checks them against `.capture_stdout(binary=True)`
 and verifies explicit file destinations separately. The unreleased CLI also
 supports `--capture-stdout text` for one trusted forwarding command.
+The unreleased scalar `exists=True` path checks also preserve file/directory
+restrictions and requested resolution before ordinary HTTP and MCP execution.
+The pdfly `cat` driver checks rejection without output in both capture modes.
 The companion `examples/external_pdfly_x2pdf.py` compares required variadic
 paths across native Typer, loopback HTTP and stdio MCP, including repeated files.
 

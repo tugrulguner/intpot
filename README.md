@@ -354,6 +354,12 @@ objects for scalar Typer `Path` inputs. The [pdfly file examples](examples/READM
 compare five commands with the native CLI. Paths refer to the server filesystem;
 this does not implement uploads or reproduce Typer's filesystem checks.
 
+In this checkout (unreleased), ordinary generated HTTP and MCP handlers check
+scalar Typer `Path` inputs marked `exists=True` before running the command.
+For example, `pdfly cat` now rejects a missing input or a directory without
+starting the capture worker or creating the destination. These checks do not
+authorize filesystem access.
+
 In v0.18.0, required positional `list[Path]` inputs accept a nonempty array of
 trusted server-local paths. The [pdfly x2pdf example](examples/README.md#pdfly-x2pdf-v0180)
 combines a PNG, a two-page PDF and the same PNG again through HTTP and MCP.

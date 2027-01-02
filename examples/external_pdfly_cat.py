@@ -1,6 +1,6 @@
 """Compare pdfly 0.7.0 cat with generated HTTP and stdio MCP, using local files.
 
-Requires the v0.18.0 source checkout with pdfly installed; see examples/README.md.
+Use the current checkout for input validation and v0.18.0 for file output only.
 The unreleased --binary mode uses CLI-generated servers and checks Base64 replies.
 """
 
@@ -79,6 +79,20 @@ async def main(root: Path, binary: bool = False) -> None:
             assert set(spec["paths"]) == {"/cat"}
             tools = await mcp.list_tools()
             assert [t.name for t in getattr(tools, "tools", tools)] == ["cat"]
+            cli = Path(sys.executable).with_name("pdfly")
+            for invalid in (root / "missing.pdf", root):
+                dest = root / "rejected.pdf"
+                rejected = subprocess.run(
+                    [cli, "cat", "-o", dest, invalid], capture_output=True, timeout=20
+                )
+                assert rejected.returncode == 2 and not dest.exists()
+                bad = {"filename": str(invalid), "output": str(dest)}
+                response = await http.post("/cat", json=bad)
+                assert response.status_code == 422 and not dest.exists()
+                error = await mcp.call_tool("cat", bad, raise_on_error=False)
+                assert error.is_error and "Invalid input path" in str(error.content)
+                assert not dest.exists()
+            print("Missing input and directory rejected without output")
             for case, tail, widths in [
                 ("all", [], [200, 201, 202]),
                 ("ranges", ["1:3", str(source), "0", "0"], [201, 202, 200, 200]),
@@ -86,7 +100,6 @@ async def main(root: Path, binary: bool = False) -> None:
                 native, api, stdio = [
                     root / f"{case}-{kind}.pdf" for kind in ("native", "api", "mcp")
                 ]
-                cli = Path(sys.executable).with_name("pdfly")
                 subprocess.run(
                     [cli, "cat", "-o", native, source, *tail], check=True, timeout=20
                 )

@@ -201,7 +201,7 @@ framework-visible spelling such as `send-email` when it differs.
 `param_source`, `placement`, `binding_name`, `interface_name`, `aliases`,
 `unsupported_callback`, `minimum`, `maximum`, `unsupported_numeric_range`,
 `unsupported_api_numeric_range`, `unsupported_mcp_numeric_range`, `string_enum`,
-`minimum_items`, `plain_cli_scalar`,
+`minimum_items`, `plain_cli_scalar`, `path_checks`,
 `informational_callback`, plus a
 `required` property. `binding_name` preserves a source callable's valid Python parameter
 spelling when canonical sanitization changes it. `interface_name` is the primary
@@ -217,6 +217,16 @@ Intpot v0.17.0 and later support native `list[str]` required variadic arguments 
 value) and optional repeatable `list[str]` options, retaining order, duplicates, and
 source builtin normalization (`None` on modern Typer, `[]` on the legacy floor).
 Outer `Optional[list[str]]` repeatable options are supported.
+
+**Scalar path checks (unreleased):** Ordinary CLI-to-HTTP and CLI-to-MCP
+conversion checks Typer `Path` and `Path | None` arguments and options with
+`exists=True` on each request. `file_okay`, `dir_okay`, `readable`, `writable`
+and `resolve_path` follow the source declaration. Missing or disallowed paths
+produce HTTP 422 or an MCP tool error before the command runs. Use trusted
+server-local paths only. This is not authorization or an upload mechanism. The
+checks exclude lists, dash-enabled paths and custom parsers. For checked paths,
+omit `path_type` or use `path_type=Path`; other overrides stop conversion before writing.
+`path_checks` is immutable schema metadata and omitted from JSON when absent.
 
 Intpot v0.18.0 supports required positional `list[Path]` and
 `list[Annotated[Path, typer.Argument(...)]]` use `list[pathlib.Path]` with
