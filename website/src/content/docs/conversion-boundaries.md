@@ -155,7 +155,10 @@ HTTP 422 or an MCP tool error, not an error from the PDF helper.
 The wrapper checks supplied values and omitted path defaults on every request.
 It rejects empty strings, leaves nullable `None` alone, applies `resolve_path`
 when requested and checks `file_okay`, `dir_okay`, `readable` and `writable`.
-The command receives a `Path`, not a string. These checks do not extend to
+The command receives a `Path`, not a string. Leave `path_type` unset or use
+`path_type=Path`. Other overrides such as `path_type=str` stop conversion
+before either server is written because Typer versions disagree on the type
+passed to the command. These checks do not extend to
 path lists, later filename/range strings, custom parsers, `allow_dash=True`,
 paths without `exists=True` or the separate informational callback adapter.
 

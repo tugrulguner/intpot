@@ -198,7 +198,8 @@ conversion checks Typer `Path` and `Path | None` arguments and options with
 and `resolve_path` follow the source declaration. Missing or disallowed paths
 produce HTTP 422 or an MCP tool error before the command runs. Use trusted
 server-local paths only. This is not authorization or an upload mechanism. The
-checks exclude lists, dash-enabled paths and custom parsers.
+checks exclude lists, dash-enabled paths and custom parsers. For checked paths,
+omit `path_type` or use `path_type=Path`; other overrides stop conversion before writing.
 
 Intpot v0.18.0 supports required positional `list[Path]` and
 `list[Annotated[Path, typer.Argument(...)]]` use nonempty arrays of trusted

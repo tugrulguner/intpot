@@ -169,8 +169,12 @@ def _path_input(
         (type(metadata) is ArgumentInfo or type(metadata) is OptionInfo)
         and metadata.exists is True
         and metadata.allow_dash is False
-        and (metadata.path_type is None or metadata.path_type is Path)
     ):
+        # Typer versions disagree on whether path_type=str yields str or Path.
+        if metadata.path_type is not None and metadata.path_type is not Path:
+            raise TypeError(
+                "Checked Path inputs require path_type=None or path_type=Path"
+            )
         checks = CLIPathChecks(
             file_okay=metadata.file_okay,
             dir_okay=metadata.dir_okay,

@@ -25,7 +25,7 @@ app = typer.Typer()
 def inspect_paths(
     item: Annotated[Path, typer.Argument(exists=True, dir_okay=False, resolve_path=True)],
     receipt: Path,
-    folder: Optional[Path] = typer.Option(None, exists=True, file_okay=False),
+    folder: Optional[Path] = typer.Option(None, exists=True, file_okay=False, path_type=Path),
 ):
     receipt.write_text(str(item) + '|' + str(folder))
     typer.echo(item.name)
@@ -117,6 +117,55 @@ def inspect_paths(
                 assert not receipt.exists()
 
     asyncio.run(verify())
+
+
+@pytest.mark.parametrize("target", ["api", "mcp"])
+@pytest.mark.parametrize("fallback", [False, True])
+@pytest.mark.parametrize("option", [False, True])
+def test_checked_path_type_refused_before_write(
+    tmp_path, monkeypatch, target, fallback, option
+):
+    source = tmp_path / "custom_path.py"
+    receipt = tmp_path / "receipt"
+    declaration = (
+        "Annotated[Optional[Path], typer.Option(exists=True, dir_okay=False, path_type=str)] = None"
+        if option
+        else "Path = typer.Argument(..., exists=True, dir_okay=False, path_type=str)"
+    )
+    source.write_text(f"""from pathlib import Path
+from typing import Annotated, Optional
+import typer
+app = typer.Typer()
+@app.command()
+def record(item: {declaration}):
+    Path({str(receipt)!r}).write_text(str(item))
+""")
+    app = intpot.load(source)
+    for item in (source, tmp_path, tmp_path / "missing"):
+        args = ["--item", str(item)] if option else [str(item)]
+        native = CliRunner().invoke(app.app, args)
+        if item == source:
+            assert native.exit_code == 0, native.output
+            assert receipt.read_text() == str(source)
+            receipt.unlink()
+        else:
+            assert native.exit_code == 2, native.output
+            assert not receipt.exists()
+
+    attempted = []
+    if fallback:
+
+        def fail_tree():
+            attempted.append(True)
+            raise RuntimeError("force registered fallback")
+
+        monkeypatch.setattr(app.app, "_get_command", fail_tree, raising=False)
+    dest = tmp_path / "generated" / "server.py"
+    with pytest.raises(TypeError, match="path_type"):
+        app.write(dest, target, allow_scaffold=True)
+    assert not fallback or attempted
+    assert not dest.parent.exists()
+    assert not receipt.exists()
 
 
 @pytest.mark.parametrize("as_path", [False, True])
